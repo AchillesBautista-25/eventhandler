@@ -80,4 +80,59 @@
 {% block scripts %}
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script src="{{ url_for('static', filename='js/scanner.js') }}"></script>
+{% endblock %}{% extends "base.html" %}
+{% block title %}Scanner{% endblock %}
+{% block content %}
+<header class="app-header">
+  <div class="hdr-row">
+    <div>
+      <p class="eyebrow">Live attendance</p>
+      <h1 class="h-title">{{ event.title }}</h1>
+      <p class="h-sub">{{ event.venue }} · {{ event.event_date.strftime('%d %b') if event.event_date }}</p>
+    </div>
+    <a href="{{ url_for('events.list_events') }}" class="icon-btn">
+      <i data-lucide="arrow-left" style="width:18px;height:18px"></i>
+    </a>
+  </div>
+</header>
+
+<div class="content">
+  <div class="card">
+    <div id="qr-reader" data-event-id="{{ event.id }}"
+         style="border-radius:12px;overflow:hidden;background:#f7f8fc;aspect-ratio:1/1"></div>
+    <button id="startScan" class="btn btn-primary btn-block" style="margin-top:12px">Start Camera</button>
+  </div>
+
+  <div class="card">
+    <div class="card-title"><h2>Manual entry</h2></div>
+    <form id="manualForm" style="display:flex;gap:8px">
+      <input id="manualId" placeholder="Student ID (e.g. 2024-0001)"
+             style="flex:1;height:40px;padding:0 12px;border:1px solid var(--line);
+                    border-radius:11px;font-family:inherit;font-size:13px;outline:none">
+      <button class="btn btn-primary btn-sm">Check In</button>
+    </form>
+    <div id="resultBox" style="margin-top:12px;display:none;padding:12px;border-radius:12px;font-size:12px"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title"><h2>Check-in log</h2><span class="badge is-info">{{ logs|length }} total</span></div>
+    <div class="rows" id="logList">
+      {% for l in logs|sort(attribute='time_in', reverse=true) %}
+      <div class="row" style="cursor:default">
+        <span class="icon-box lg tint-brand" style="font-weight:700;font-size:11px">{{ l.student.initials }}</span>
+        <span class="row-main">
+          <span class="row-t">{{ l.student.full_name }}</span>
+          <span class="row-s">{{ l.student.school_id }}</span>
+        </span>
+        <span class="badge {% if l.status == 'LATE' %}is-bad{% else %}is-ok{% endif %}">{{ l.status }}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="{{ url_for('static', filename='js/scanner.js') }}"></script>
 {% endblock %}

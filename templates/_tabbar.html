@@ -1,0 +1,45 @@
+{# templates/_tabbar.html — shared 5-tab bottom nav #}
+{% if current_user.is_authenticated %}
+{% set ep = request.endpoint or '' %}
+<nav class="bottom-nav">
+
+  <a href="{{ url_for('dashboard.home') }}"
+     class="nav-item {% if ep.startswith('dashboard.') %}active{% endif %}">
+    <span class="nav-ic"><i data-lucide="home"></i></span>
+    <span>Home</span>
+  </a>
+
+  <a href="{{ url_for('events.list_events') }}"
+     class="nav-item {% if ep.startswith('events.') %}active{% endif %}">
+    <span class="nav-ic"><i data-lucide="calendar-days"></i></span>
+    <span>Events</span>
+  </a>
+
+  {# CONFIRM: change 'approvals.index' to whatever approvals.py exposes on '/' #}
+  <a href="{{ url_for('approvals.index') }}"
+     class="nav-item {% if ep.startswith('approvals.') %}active{% endif %}">
+    <span class="nav-ic">
+      <i data-lucide="check-circle-2"></i>
+      {% if pending_badge and pending_badge > 0 %}
+        <span class="nav-badge">{{ pending_badge if pending_badge < 100 else '99+' }}</span>
+      {% endif %}
+    </span>
+    <span>Approvals</span>
+  </a>
+
+  {# CONFIRM: change 'reports.index' to whatever reports.py exposes on '/' #}
+  <a href="{{ url_for('reports.index') }}"
+     class="nav-item {% if ep.startswith('reports.') %}active{% endif %}">
+    <span class="nav-ic"><i data-lucide="bar-chart-3"></i></span>
+    <span>Reports</span>
+  </a>
+
+  {# CONFIRM: change 'settings.index' to whatever settings.py exposes on '/' #}
+  <a href="{{ url_for('settings.index') }}"
+     class="nav-item {% if ep.startswith('settings.') %}active{% endif %}">
+    <span class="nav-ic"><i data-lucide="user-round"></i></span>
+    <span>Profile</span>
+  </a>
+
+</nav>
+{% endif %}

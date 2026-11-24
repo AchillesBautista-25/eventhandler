@@ -1,99 +1,134 @@
 {% extends "base.html" %}
-{% block title %}Settings{% endblock %}
+{% block title %}Settings · EVENTHANDLER{% endblock %}
 {% block content %}
-<h1 class="text-2xl lg:text-3xl font-extrabold text-slate-900">Settings</h1>
-<p class="text-sm text-slate-500 mt-1">Manage your profile, password, and — for SAS admins — user roles.</p>
 
-<div class="mt-6 grid lg:grid-cols-3 gap-5">
+<header class="app-header">
+  <div class="header-row">
+    <div>
+      <p class="header-title">Settings</p>
+      <p class="header-sub">Account &amp; preferences</p>
+    </div>
+    <a href="{{ url_for('auth.logout') }}" class="icon-btn" title="Sign out" aria-label="Sign out">
+      <i data-lucide="log-out" class="icon"></i>
+    </a>
+  </div>
+</header>
 
-  <!-- Profile -->
-  <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-6">
-    <h2 class="font-bold text-slate-900 mb-4">Profile</h2>
-    <form method="POST" action="{{ url_for('settings.update_profile') }}" class="grid gap-3">
-      <div>
-        <label class="text-xs font-semibold text-slate-600 uppercase">School ID</label>
-        <input value="{{ current_user.school_id }}" disabled
-               class="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-500">
+<main class="app-main">
+
+  <!-- Profile summary -->
+  <div class="card card-pad" style="display:flex;align-items:center;gap:14px;margin-bottom:16px">
+    <div class="avatar lg gold">{{ current_user.initials }}</div>
+    <div style="flex:1;min-width:0">
+      <p class="row-title" style="font-size:15px">{{ current_user.full_name }}</p>
+      <p class="row-sub">{{ current_user.role_label }} · ID {{ current_user.school_id }}</p>
+      <span class="badge info" style="margin-top:6px">{{ current_user.role_label }}</span>
+    </div>
+  </div>
+
+  <!-- Account -->
+  <div class="section-head"><h2 class="section-title">Account</h2></div>
+  <div class="card card-pad" style="margin-bottom:16px">
+    <a href="#profileForm"
+       onclick="document.getElementById('profileForm').style.display='block';return false;"
+       class="list-row tap" style="text-decoration:none;color:inherit">
+      <div class="avatar sm" style="background:#EBF0F8;color:#142B50">
+        <i data-lucide="user" style="width:16px;height:16px"></i>
       </div>
-      <div>
-        <label class="text-xs font-semibold text-slate-600 uppercase">Full Name</label>
-        <input name="full_name" value="{{ current_user.full_name }}" required
-               class="mt-1 w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm focus:ring-2 focus:ring-royal-500 outline-none">
+      <div style="flex:1">
+        <p class="row-title">Profile details</p>
+        <p class="row-sub">Name, email and organization</p>
       </div>
-      <div>
-        <label class="text-xs font-semibold text-slate-600 uppercase">Email</label>
-        <input name="email" type="email" value="{{ current_user.email }}" required
-               class="mt-1 w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm focus:ring-2 focus:ring-royal-500 outline-none">
+      <i data-lucide="chevron-right" class="chev"></i>
+    </a>
+    <div class="list-row">
+      <div class="avatar sm" style="background:#FFF4E0;color:#B26A00">
+        <i data-lucide="bell" style="width:16px;height:16px"></i>
       </div>
-      <div>
-        <label class="text-xs font-semibold text-slate-600 uppercase">Organization</label>
-        <input name="organization_name" value="{{ current_user.organization_name or '' }}"
-               class="mt-1 w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm focus:ring-2 focus:ring-royal-500 outline-none">
+      <div style="flex:1">
+        <p class="row-title">Push notifications</p>
+        <p class="row-sub">Approvals and event reminders</p>
       </div>
-      <div class="pt-2">
-        <button class="px-5 py-2.5 rounded-xl bg-royal-500 hover:bg-royal-600 text-white text-sm font-semibold">
-          Save Profile
-        </button>
+      <input type="checkbox" checked style="width:18px;height:18px;accent-color:#142B50">
+    </div>
+    <div class="list-row">
+      <div class="avatar sm" style="background:#EEF1F6;color:#5A6678">
+        <i data-lucide="mail" style="width:16px;height:16px"></i>
       </div>
+      <div style="flex:1">
+        <p class="row-title">Email digest</p>
+        <p class="row-sub">Weekly summary every Monday</p>
+      </div>
+      <input type="checkbox" style="width:18px;height:18px;accent-color:#142B50">
+    </div>
+  </div>
+
+  <!-- Edit profile (hidden by default) -->
+  <div id="profileForm" class="card card-pad" style="display:none;margin-bottom:16px">
+    <p class="row-title" style="font-size:14px;margin-bottom:12px">Edit Profile</p>
+    <form method="POST" action="{{ url_for('settings.update_profile') }}">
+      <div class="field">
+        <label class="label" for="full_name">Full name</label>
+        <input id="full_name" name="full_name" class="input" value="{{ current_user.full_name }}">
+      </div>
+      <div class="field">
+        <label class="label" for="email">Email</label>
+        <input id="email" name="email" type="email" class="input" value="{{ current_user.email }}">
+      </div>
+      <div class="field">
+        <label class="label" for="org">Organization</label>
+        <input id="org" name="organization_name" class="input"
+               value="{{ current_user.organization_name or '' }}">
+      </div>
+      <button class="btn btn-primary btn-block" type="submit">Save Profile</button>
     </form>
   </div>
 
-  <!-- Password + QR -->
-  <div class="space-y-5">
-    <div class="bg-white rounded-2xl border border-slate-200 p-6">
-      <h2 class="font-bold text-slate-900 mb-4">Change Password</h2>
-      <form method="POST" action="{{ url_for('settings.update_password') }}" class="grid gap-3">
-        <input name="current_password" type="password" required placeholder="Current password"
-               class="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm focus:ring-2 focus:ring-royal-500 outline-none">
-        <input name="new_password" type="password" required placeholder="New password (min 6)"
-               class="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm focus:ring-2 focus:ring-royal-500 outline-none">
-        <button class="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold">
-          Update Password
-        </button>
+  <!-- SAS: role management -->
+  {% if current_user.role == 'SAS' and users %}
+  <div class="section-head"><h2 class="section-title">User Roles</h2></div>
+  <div class="card card-pad" style="margin-bottom:16px">
+    {% for u in users[:8] %}
+    <div class="list-row">
+      <div class="avatar sm" style="background:#EEF1F6;color:#5A6678;font-size:11px">{{ u.initials }}</div>
+      <div style="flex:1;min-width:0">
+        <p class="row-title">{{ u.full_name }}</p>
+        <p class="row-sub">{{ u.school_id }} · {{ u.organization_name or u.role_label }}</p>
+      </div>
+      <form method="POST" action="{{ url_for('settings.change_role', uid=u.id) }}">
+        <select name="role" onchange="this.form.submit()" class="select"
+                style="height:36px;font-size:12px;width:auto;min-width:82px">
+          {% for r in ['CLUB','SSG','SAS'] %}
+          <option value="{{ r }}" {% if u.role == r %}selected{% endif %}>{{ r }}</option>
+          {% endfor %}
+        </select>
       </form>
     </div>
+    {% endfor %}
+  </div>
+  {% endif %}
 
-    <div class="bg-white rounded-2xl border border-slate-200 p-6 text-center">
-      <h2 class="font-bold text-slate-900 mb-3">My QR Code</h2>
-      <img src="{{ current_user.school_id|qr }}" alt="My QR"
-           class="mx-auto w-40 h-40 rounded-xl border border-slate-200">
-      <p class="text-xs text-slate-500 mt-2">Show this at events to check in.</p>
+  <!-- Support -->
+  <div class="section-head"><h2 class="section-title">Support</h2></div>
+  <div class="card card-pad" style="margin-bottom:16px">
+    <div class="list-row">
+      <div class="avatar sm" style="background:#EEF1F6;color:#5A6678">
+        <i data-lucide="info" style="width:16px;height:16px"></i>
+      </div>
+      <div style="flex:1">
+        <p class="row-title">About EVENTHANDLER</p>
+        <p class="row-sub">Version 1.0 · OMSC Mamburao</p>
+      </div>
     </div>
   </div>
-</div>
 
-{% if current_user.role == 'SAS' and users %}
-  <h2 class="mt-8 mb-3 font-bold text-slate-900">User Role Management</h2>
-  <div class="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
-    <table class="min-w-full text-sm">
-      <thead class="bg-slate-50 text-slate-600">
-        <tr>
-          <th class="text-left px-4 py-3 font-semibold">Name</th>
-          <th class="text-left px-4 py-3 font-semibold">School ID</th>
-          <th class="text-left px-4 py-3 font-semibold">Email</th>
-          <th class="text-left px-4 py-3 font-semibold">Role</th>
-        </tr>
-      </thead>
-      <tbody class="divide-y divide-slate-100">
-        {% for u in users %}
-          <tr>
-            <td class="px-4 py-3 font-medium text-slate-800">{{ u.full_name }}</td>
-            <td class="px-4 py-3 text-slate-600">{{ u.school_id }}</td>
-            <td class="px-4 py-3 text-slate-600">{{ u.email }}</td>
-            <td class="px-4 py-3">
-              <form method="POST" action="{{ url_for('settings.change_role', user_id=u.id) }}" class="flex items-center gap-2">
-                <select name="role" onchange="this.form.submit()"
-                        class="rounded-lg border border-slate-300 px-2 py-1 text-xs">
-                  {% for r in ['CLUB','SSG','SAS'] %}
-                    <option value="{{ r }}" {{ 'selected' if u.role == r }}>{{ r }}</option>
-                  {% endfor %}
-                </select>
-              </form>
-            </td>
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-{% endif %}
+  <!-- Prominent logout -->
+  <a href="{{ url_for('auth.logout') }}" class="btn btn-danger btn-block" style="margin-top:8px">
+    <i data-lucide="log-out"></i> Sign out
+  </a>
+  <p style="text-align:center;font-size:10.5px;color:#98A2B3;margin:12px 0 0">
+    EVENTHANDLER · © 2026 OMSC – Mamburao Campus
+  </p>
+
+</main>
 {% endblock %}

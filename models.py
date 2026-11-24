@@ -20,20 +20,19 @@ class User(UserMixin, db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
     organized_events = db.relationship(
-        "Event", backref="organizer", lazy=True,
-        foreign_keys="Event.organizer_id",
+        "Event", backref="organizer", lazy=True, foreign_keys="Event.organizer_id"
     )
 
-    def set_password(self, pw):  self.password_hash = generate_password_hash(pw)
+    def set_password(self, pw):
+        self.password_hash = generate_password_hash(pw)
+
     def check_password(self, pw):
         return bool(self.password_hash) and check_password_hash(self.password_hash, pw)
 
     @property
     def initials(self):
         parts = self.full_name.split()
-        if not parts:
-            return "?"
-        return (parts[0][0] + (parts[-1][0] if len(parts) > 1 else "")).upper()
+        return (parts[0][0] + (parts[-1][0] if len(parts) > 1 else "")).upper() if parts else "?"
 
     @property
     def role_label(self):
@@ -51,6 +50,7 @@ class Event(db.Model):
     start_time = db.Column(db.Time)
     end_time = db.Column(db.Time)
     target_audience = db.Column(db.String(200))
+    budget = db.Column(db.Numeric(10, 2), default=0)
     status = db.Column(db.String(20), default="PENDING_SSG")
     remarks = db.Column(db.Text)
     qr_token = db.Column(db.String(64), unique=True, default=lambda: uuid.uuid4().hex)
@@ -61,26 +61,33 @@ class Event(db.Model):
     )
 
     @property
-    def status_label(self):
+    def status_badge(self) -> str:
         return {
-            "PENDING_SSG": "Pending SSG",
-            "PENDING_SAS": "Pending SAS",
-            "APPROVED": "Approved",
-            "REJECTED": "Rejected",
-        }.get(self.status, self.status)
+         "PENDING_SSG": "pending",
+         "PENDING_SAS": "pending",
+          "APPROVED":    "approved",
+           "REJECTED":    "rejected",
+        }.get(self.status, "neutral")
 
     @property
-    def status_color(self):
+    def status_badge(self):
         return {
-            "PENDING_SSG": "amber",
-            "PENDING_SAS": "indigo",
-            "APPROVED": "emerald",
-            "REJECTED": "rose",
-        }.get(self.status, "slate")
+            "PENDING_SSG": "is-warn",
+            "PENDING_SAS": "is-warn",
+            "APPROVED": "is-ok",
+            "REJECTED": "is-bad",
+        }.get(self.status, "is-info")
 
     @property
     def is_pending(self):
         return self.status in ("PENDING_SSG", "PENDING_SAS")
+
+    @property
+    def attendance_pct(self):
+        total = len(self.attendance_logs)
+        if not total:
+            return 0
+        return min((total * 100) // 24, 100)
 
 
 class AttendanceLog(db.Model):

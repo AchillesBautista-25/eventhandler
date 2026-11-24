@@ -1,230 +1,178 @@
 {% extends "base.html" %}
-{% block title %}Dashboard{% endblock %}
-
+{% block title %}Home{% endblock %}
 {% block content %}
-<!-- ============ GREETING ============ -->
-<div class="flex flex-wrap items-center justify-between gap-3">
-  <div>
-    <p class="text-sm text-slate-500">Welcome back</p>
-    <h1 class="text-2xl lg:text-3xl font-extrabold text-slate-900">
-      Hello, {{ current_user.full_name.split()[0] }} 👋
+<header class="app-header">
+  <div class="header-row">
+    <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+      <span class="avatar gold ring" style="width:42px;height:42px;font-size:12px;">
+        {{ (current_user.organization_name or 'C')[0:3].upper() }}
+      </span>
+      <div style="min-width:0;">
+        <p style="font-size:13.5px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+          {{ current_user.organization_name or 'Computer Science Society' }}
+        </p>
+        <p class="header-sub">{{ current_user.role_label }} · A.Y. 2024–2025</p>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;">
+      <a href="{{ url_for('approvals.index') if current_user.role in ('SSG','SAS') else url_for('events.list_events') }}" class="icon-btn" aria-label="Notifications">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8.5a6 6 0 1 0-12 0c0 5.5-2 6.8-2 6.8h16s-2-1.3-2-6.8"/><path d="M10.3 19.5a2 2 0 0 0 3.4 0"/></svg>
+        {% if pending_count %}<span class="dot-indic"></span>{% endif %}
+      </a>
+      <a href="{{ url_for('settings.index') }}" class="avatar ring" style="width:36px;height:36px;font-size:12px;background:linear-gradient(135deg,#F0C463,#E5AD32);color:#43310A;">
+        {{ current_user.initials }}
+      </a>
+    </div>
+  </div>
+  <div style="margin-top:14px;">
+    <p style="font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#E5AD32;">Good Morning</p>
+    <h1 style="margin:3px 0 0;font-size:19px;font-weight:750;letter-spacing:-.02em;">
+      {{ current_user.full_name }} <span style="font-weight:500;opacity:.7;">· {{ current_user.role_label }}</span>
     </h1>
-    <span class="mt-1 inline-block text-xs font-semibold px-2.5 py-1 rounded-full bg-royal-50 text-royal-700">
-      {{ current_user.role_label }}{% if current_user.organization_name %} · {{ current_user.organization_name }}{% endif %}
-    </span>
   </div>
-  {% if current_user.role == 'CLUB' %}
-    <a href="{{ url_for('events.list_events') }}"
-       class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-royal-500 hover:bg-royal-600 text-white text-sm font-semibold">
-      <i data-lucide="plus" class="w-4 h-4"></i> Propose Event
+</header>
+
+<main class="app-main">
+  <!-- CLUB INFO -->
+  <div class="card-navy" style="padding:16px;">
+    <div style="position:relative;display:flex;align-items:flex-start;gap:12px;">
+      <div style="width:44px;height:44px;border-radius:13px;background:rgba(229,173,50,.18);border:1px solid rgba(229,173,50,.34);display:grid;place-items:center;flex:0 0 auto;">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#E5AD32" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/></svg>
+      </div>
+      <div style="flex:1;min-width:0;">
+        <p style="font-size:14px;font-weight:700;letter-spacing:-.01em;">{{ current_user.organization_name or 'Computer Science Society' }}</p>
+        <p style="font-size:11.5px;color:rgba(255,255,255,.66);margin-top:2px;">{{ (current_user.organization_name or 'CSS')[0:3].upper() }} · A.Y. 2024–2025</p>
+      </div>
+      <span class="badge on-dark" style="font-size:9px;">Active</span>
+    </div>
+    <div style="position:relative;display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px;">
+      <div style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:8px 10px;">
+        <p style="font-size:9.5px;text-transform:uppercase;letter-spacing:.05em;color:rgba(255,255,255,.55);font-weight:600;">
+          {{ 'SAS ADMINISTRATOR' if current_user.role == 'SAS' else ('SSG OFFICER' if current_user.role == 'SSG' else 'CLUB PRESIDENT') }}
+        </p>
+        <p style="font-size:12px;font-weight:650;margin-top:2px;">{{ current_user.full_name }}</p>
+      </div>
+      <div style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:8px 10px;">
+        <p style="font-size:9.5px;text-transform:uppercase;letter-spacing:.05em;color:rgba(255,255,255,.55);font-weight:600;">Registered Members</p>
+        <p style="font-size:12px;font-weight:650;margin-top:2px;">{{ total_students }} students</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- STATS -->
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px;">
+    <a href="{{ url_for('events.list_events') }}" class="card card-pad" style="text-decoration:none;color:inherit;padding:12px;">
+      <div style="width:28px;height:28px;border-radius:9px;display:grid;place-items:center;background:#EAF0FF;color:#1D4ED8;margin-bottom:8px;">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="16" rx="3"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/></svg>
+      </div>
+      <p style="font-size:20px;font-weight:800;color:var(--navy);line-height:1.05;letter-spacing:-.02em;">{{ upcoming|length + completed_count }}</p>
+      <p style="font-size:10.5px;font-weight:600;color:var(--muted);margin-top:4px;">Total Events</p>
     </a>
+    <a href="{{ url_for('approvals.index') if current_user.role in ('SSG','SAS') else url_for('events.list_events') }}" class="card card-pad" style="text-decoration:none;color:inherit;padding:12px;">
+      <div style="width:28px;height:28px;border-radius:9px;display:grid;place-items:center;background:var(--pend-bg);color:var(--pend);margin-bottom:8px;">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/></svg>
+      </div>
+      <p style="font-size:20px;font-weight:800;color:var(--navy);line-height:1.05;letter-spacing:-.02em;">{{ pending_count }}</p>
+      <p style="font-size:10.5px;font-weight:600;color:var(--muted);margin-top:4px;">Pending Proposals</p>
+    </a>
+    <a href="{{ url_for('events.list_events') }}" class="card card-pad" style="text-decoration:none;color:inherit;padding:12px;">
+      <div style="width:28px;height:28px;border-radius:9px;display:grid;place-items:center;background:var(--ok-bg);color:var(--ok);margin-bottom:8px;">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16 9"/></svg>
+      </div>
+      <p style="font-size:20px;font-weight:800;color:var(--navy);line-height:1.05;letter-spacing:-.02em;">{{ completed_count }}</p>
+      <p style="font-size:10.5px;font-weight:600;color:var(--muted);margin-top:4px;">Completed Events</p>
+    </a>
+    <a href="{{ url_for('settings.members') }}" class="card card-pad" style="text-decoration:none;color:inherit;padding:12px;">
+      <div style="width:28px;height:28px;border-radius:9px;display:grid;place-items:center;background:#F3EDFF;color:#6C5CE7;margin-bottom:8px;">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9.5" cy="8" r="3.5"/><path d="M3.5 20a6 6 0 0 1 12 0M17 4.4a3.5 3.5 0 0 1 0 6.4M20.5 20a5 5 0 0 0-2.6-4.3"/></svg>
+      </div>
+      <p style="font-size:20px;font-weight:800;color:var(--navy);line-height:1.05;letter-spacing:-.02em;">{{ total_students }}</p>
+      <p style="font-size:10.5px;font-weight:600;color:var(--muted);margin-top:4px;">Total Members</p>
+    </a>
+  </div>
+
+  <!-- ATTENTION ALERT -->
+  {% if pending_count %}
+  <a href="{{ url_for('approvals.index') if current_user.role in ('SSG','SAS') else url_for('events.list_events') }}" style="display:flex;align-items:center;gap:10px;margin-top:14px;background:#FFF7E6;border:1px solid #F5DFB0;border-radius:14px;padding:11px 12px;text-decoration:none;color:inherit;">
+    <div style="width:30px;height:30px;border-radius:9px;background:#FFEFD0;color:#B26A00;display:grid;place-items:center;flex:0 0 auto;">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8.5v4.5M12 16.5h.01"/><path d="M10.3 3.9 2.6 17a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
+    </div>
+    <div style="flex:1;min-width:0;">
+      <p style="font-size:12px;font-weight:700;color:#8A5300;">{{ pending_count }} proposal{{ 's' if pending_count != 1 else '' }} need{{ '' if pending_count != 1 else 's' }} your attention</p>
+      <p style="font-size:11px;color:#9A6A18;">Tap to review</p>
+    </div>
+    <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+  </a>
   {% endif %}
-</div>
 
-<!-- ============ HERO METRIC ============ -->
-<div class="mt-6 rounded-3xl p-6 lg:p-8 text-white bg-gradient-to-br from-royal-600 via-royal-500 to-indigo-700 relative overflow-hidden">
-  <div class="absolute -top-16 -right-16 w-64 h-64 rounded-full bg-white/10"></div>
-  <div class="absolute -bottom-12 left-10 w-40 h-40 rounded-full bg-white/10"></div>
-  <div class="relative">
-    <p class="text-sm text-white/80">Active attendees (last 30 days)</p>
-    <p class="text-5xl lg:text-6xl font-extrabold mt-2">{{ active_attendees }}</p>
-    <p class="mt-1 text-sm text-white/70">out of {{ total_students }} registered students</p>
-  </div>
-</div>
-
-<!-- ============ 2×2 STAT GRID ============ -->
-<div class="mt-6 grid grid-cols-2 gap-4">
-  <div class="bg-white rounded-2xl border border-slate-200 p-4 lg:p-5">
-    <div class="flex items-center justify-between">
-      <span class="text-xs font-semibold text-slate-500 uppercase tracking-wide">Pending Approvals</span>
-      <span class="w-8 h-8 rounded-lg grid place-items-center bg-amber-50 text-amber-600">
-        <i data-lucide="clock" class="w-4 h-4"></i>
-      </span>
-    </div>
-    <p class="mt-3 text-2xl lg:text-3xl font-extrabold text-slate-900">{{ pending_count }}</p>
-  </div>
-
-  <div class="bg-white rounded-2xl border border-slate-200 p-4 lg:p-5">
-    <div class="flex items-center justify-between">
-      <span class="text-xs font-semibold text-slate-500 uppercase tracking-wide">Upcoming Events</span>
-      <span class="w-8 h-8 rounded-lg grid place-items-center bg-indigo-50 text-indigo-600">
-        <i data-lucide="calendar-clock" class="w-4 h-4"></i>
-      </span>
-    </div>
-    <p class="mt-3 text-2xl lg:text-3xl font-extrabold text-slate-900">{{ upcoming|length }}</p>
-  </div>
-
-  <div class="bg-white rounded-2xl border border-slate-200 p-4 lg:p-5">
-    <div class="flex items-center justify-between">
-      <span class="text-xs font-semibold text-slate-500 uppercase tracking-wide">Completed Events</span>
-      <span class="w-8 h-8 rounded-lg grid place-items-center bg-emerald-50 text-emerald-600">
-        <i data-lucide="check-circle-2" class="w-4 h-4"></i>
-      </span>
-    </div>
-    <p class="mt-3 text-2xl lg:text-3xl font-extrabold text-slate-900">{{ completed_count }}</p>
-  </div>
-
-  <div class="bg-white rounded-2xl border border-slate-200 p-4 lg:p-5">
-    <div class="flex items-center justify-between">
-      <span class="text-xs font-semibold text-slate-500 uppercase tracking-wide">Attendance Rate</span>
-      <span class="w-8 h-8 rounded-lg grid place-items-center bg-royal-50 text-royal-600">
-        <i data-lucide="percent" class="w-4 h-4"></i>
-      </span>
-    </div>
-    <p class="mt-3 text-2xl lg:text-3xl font-extrabold text-slate-900">{{ attendance_rate }}%</p>
-  </div>
-</div>
-
-<!-- ============ CHART + RECENT ACTIVITY ============ -->
-<div class="mt-6 grid lg:grid-cols-3 gap-4">
-  <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-5">
-    <div class="flex items-center justify-between mb-3">
-      <h2 class="font-bold text-slate-900">Attendance Trend</h2>
-      <span class="text-xs text-slate-500">
-        Last {{ chart_labels|length }} approved event{{ '' if chart_labels|length == 1 else 's' }}
-      </span>
-    </div>
-    <div class="relative h-64">
-      <canvas id="trendChart"
-              data-labels='{{ chart_labels|tojson }}'
-              data-values='{{ chart_values|tojson }}'></canvas>
-    </div>
-  </div>
-
-  <div class="bg-white rounded-2xl border border-slate-200 p-5">
-    <h2 class="font-bold text-slate-900 mb-3">Recent Activity</h2>
-    {% if recent_logs %}
-      <ul class="space-y-3 max-h-72 overflow-auto pr-1">
-        {% for log in recent_logs %}
-          <li class="flex items-start gap-3">
-            <div class="w-9 h-9 rounded-full bg-royal-100 text-royal-700 grid place-items-center text-xs font-bold shrink-0">
-              {{ log.student.initials if log.student else '?' }}
-            </div>
-            <div class="min-w-0">
-              <p class="text-sm font-semibold text-slate-800 truncate">
-                {{ log.student.full_name if log.student else 'Unknown' }}
-              </p>
-              <p class="text-xs text-slate-500 truncate">{{ log.event.title }}</p>
-              <p class="text-xs text-slate-400">
-                {{ log.time_in.strftime('%b %d, %I:%M %p') }} · {{ log.status }}
-              </p>
-            </div>
-          </li>
-        {% endfor %}
-      </ul>
-    {% else %}
-      <p class="text-sm text-slate-500">No activity yet.</p>
-    {% endif %}
-  </div>
-</div>
-
-<!-- ============ UPCOMING EVENTS ============ -->
-<div class="mt-6">
-  <div class="flex items-center justify-between mb-3">
-    <h2 class="font-bold text-slate-900">Upcoming Events</h2>
-    <a href="{{ url_for('events.list_events') }}"
-       class="text-sm font-semibold text-royal-600 hover:underline">View all →</a>
-  </div>
-  <div class="grid md:grid-cols-2 gap-4">
-    {% for ev in upcoming %}
-      <div class="bg-white rounded-2xl border border-slate-200 p-5">
-        <div class="flex items-start justify-between gap-3">
-          <div class="min-w-0">
-            <p class="text-xs font-semibold text-royal-600 truncate">
-              {{ ev.organizer.organization_name or ev.organizer.full_name }}
-            </p>
-            <h3 class="mt-1 font-bold text-slate-900 truncate">{{ ev.title }}</h3>
-            <p class="text-sm text-slate-500 mt-1">{{ ev.venue }}</p>
-          </div>
-          <span class="text-xs font-bold px-2 py-1 rounded-full bg-emerald-50 text-emerald-700 whitespace-nowrap">
-            {{ ev.event_date.strftime('%b %d') }}
-          </span>
+  <!-- QUICK ACTIONS -->
+  <div style="margin-top:18px;">
+    <div class="section-head"><h2 class="section-title">Quick Actions</h2></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+      <a href="{{ url_for('events.create_proposal_form') }}" class="card card-pad" style="display:flex;align-items:center;gap:10px;text-decoration:none;color:inherit;padding:12px;">
+        <div style="width:34px;height:34px;border-radius:10px;background:var(--navy);color:#fff;display:grid;place-items:center;flex:0 0 auto;">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
         </div>
-        <div class="mt-3 flex items-center gap-3 text-xs text-slate-500">
-          <span class="flex items-center gap-1">
-            <i data-lucide="clock" class="w-3.5 h-3.5"></i>
-            {{ ev.start_time.strftime('%I:%M %p') }} – {{ ev.end_time.strftime('%I:%M %p') }}
+        <span style="font-size:11.5px;font-weight:650;line-height:1.25;">Create Event Proposal</span>
+      </a>
+      <a href="{{ url_for('settings.members') }}" class="card card-pad" style="display:flex;align-items:center;gap:10px;text-decoration:none;color:inherit;padding:12px;">
+        <div style="width:34px;height:34px;border-radius:10px;background:#EAF0FF;color:#1D4ED8;display:grid;place-items:center;flex:0 0 auto;">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9.5" cy="8" r="3.4"/><path d="M3.5 20a6 6 0 0 1 12 0M17 4.5a3.5 3.5 0 0 1 0 6.4"/></svg>
+        </div>
+        <span style="font-size:11.5px;font-weight:650;line-height:1.25;">Manage Members</span>
+      </a>
+      <a href="{{ url_for('events.list_events') }}" class="card card-pad" style="display:flex;align-items:center;gap:10px;text-decoration:none;color:inherit;padding:12px;">
+        <div style="width:34px;height:34px;border-radius:10px;background:var(--ok-bg);color:var(--ok);display:grid;place-items:center;flex:0 0 auto;">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11.5 11 13.5 15 9.5"/><rect x="3.5" y="4.5" width="17" height="16" rx="3"/><path d="M8 2.5v4M16 2.5v4"/></svg>
+        </div>
+        <span style="font-size:11.5px;font-weight:650;line-height:1.25;">View Attendance</span>
+      </a>
+      <a href="{{ url_for('reports.index') }}" class="card card-pad" style="display:flex;align-items:center;gap:10px;text-decoration:none;color:inherit;padding:12px;">
+        <div style="width:34px;height:34px;border-radius:10px;background:var(--gold-soft);color:#8A6410;display:grid;place-items:center;flex:0 0 auto;">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16M7 20v-6M12 20V6M17 20v-9"/></svg>
+        </div>
+        <span style="font-size:11.5px;font-weight:650;line-height:1.25;">View Reports</span>
+      </a>
+    </div>
+  </div>
+
+  <!-- UPCOMING EVENTS -->
+  <div style="margin-top:18px;">
+    <div class="section-head">
+      <h2 class="section-title">Upcoming Events</h2>
+      <a href="{{ url_for('events.list_events') }}" class="section-link">See all
+        <svg class="chev" style="color:#1D4ED8;width:14px;height:14px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+      </a>
+    </div>
+    {% for ev in upcoming[:2] %}
+    <a href="{{ url_for('events.details', eid=ev.id) }}" class="card" style="display:block;text-decoration:none;color:inherit;overflow:hidden;margin-bottom:10px;">
+      <div class="cover" style="height:104px;background:linear-gradient(135deg,#3F6AA8,#142B50);">
+        <div class="scrim"></div>
+        <div style="position:absolute;left:12px;right:12px;bottom:10px;">
+          <span class="badge {{ 'approved' if ev.status == 'APPROVED' else 'pending' }}" style="font-size:9px;">
+            <span class="dot"></span>{{ ev.status_label }}
           </span>
-          <span class="flex items-center gap-1">
-            <i data-lucide="users" class="w-3.5 h-3.5"></i>
-            {{ ev.attendance_logs|length }} checked-in
+          <p style="margin:5px 0 0;font-size:13.5px;font-weight:700;color:#fff;line-height:1.2;">{{ ev.title }}</p>
+        </div>
+      </div>
+      <div style="padding:11px 12px;">
+        <div style="display:flex;align-items:center;gap:14px;font-size:11px;color:#475467;">
+          <span style="display:inline-flex;align-items:center;gap:4px;">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#667085" stroke-width="2"><rect x="3" y="4.5" width="18" height="16" rx="3"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/></svg>
+            {{ ev.event_date.strftime('%b %d, %Y') if ev.event_date }}
+          </span>
+          <span style="display:inline-flex;align-items:center;gap:4px;">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#667085" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/></svg>
+            {{ ev.start_time.strftime('%H:%M') if ev.start_time }} – {{ ev.end_time.strftime('%H:%M') if ev.end_time }}
           </span>
         </div>
       </div>
+    </a>
     {% else %}
-      <p class="text-sm text-slate-500">No upcoming events.</p>
+    <div class="card card-pad" style="text-align:center;padding:24px;">
+      <p style="font-size:12px;color:var(--muted);">No upcoming events yet.</p>
+    </div>
     {% endfor %}
   </div>
-</div>
-{% endblock %}
-
-{% block scripts %}
-<script>
-  (function () {
-    const canvas = document.getElementById('trendChart');
-    if (!canvas || typeof Chart === 'undefined') return;
-
-    const labels = JSON.parse(canvas.dataset.labels || '[]');
-    const values = JSON.parse(canvas.dataset.values || '[]');
-
-    // No data → draw a friendly placeholder instead of an empty chart
-    if (labels.length === 0) {
-      const ctxWrap = canvas.parentElement;
-      ctxWrap.innerHTML =
-        '<div class="h-full grid place-items-center text-sm text-slate-400">' +
-        'No approved events yet — the chart will appear once events are attended.' +
-        '</div>';
-      return;
-    }
-
-    const ctx = canvas.getContext('2d');
-    const grad = ctx.createLinearGradient(0, 0, 0, 260);
-    grad.addColorStop(0, 'rgba(59,73,223,0.35)');
-    grad.addColorStop(1, 'rgba(59,73,223,0.02)');
-
-    new Chart(ctx, {
-      type: 'line',
-      data: {
-        labels: labels,
-        datasets: [{
-          label: 'Attendees',
-          data: values,
-          borderColor: '#3B49DF',
-          backgroundColor: grad,
-          fill: true,
-          tension: 0.4,
-          pointRadius: 4,
-          pointHoverRadius: 6,
-          pointBackgroundColor: '#3B49DF',
-          pointBorderColor: '#ffffff',
-          pointBorderWidth: 2
-        }]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: {
-          legend: { display: false },
-          tooltip: {
-            backgroundColor: '#0f172a',
-            padding: 10,
-            cornerRadius: 8,
-            displayColors: false
-          }
-        },
-        scales: {
-          y: {
-            beginAtZero: true,
-            ticks: { precision: 0, color: '#94a3b8' },
-            grid: { color: '#eef2f7', drawBorder: false }
-          },
-          x: {
-            ticks: { color: '#94a3b8' },
-            grid: { display: false }
-          }
-        }
-      }
-    });
-  })();
-</script>
+</main>
 {% endblock %}

@@ -1,6 +1,6 @@
-from flask import (Blueprint, render_template, request, redirect,
-                   url_for, flash, abort)
+from flask import Blueprint, render_template, request, redirect, url_for, flash, abort
 from flask_login import login_required, current_user
+
 from extensions import db
 from models import Event
 from utils.decorators import role_required
@@ -9,7 +9,7 @@ bp = Blueprint("approvals", __name__)
 
 
 def _visible_query():
-    """Events this role is allowed to act upon."""
+    """Events this role can currently act on."""
     if current_user.role == "SSG":
         return Event.query.filter_by(status="PENDING_SSG")
     if current_user.role == "SAS":
@@ -26,7 +26,7 @@ def index():
     all_q = Event.query
     if current_user.role == "SSG":
         all_q = all_q.filter(Event.status.in_(["PENDING_SSG", "PENDING_SAS", "REJECTED"]))
-    else:
+    else:  # SAS
         all_q = all_q.filter(Event.status.in_(["PENDING_SAS", "APPROVED", "REJECTED"]))
 
     if filter_tab == "pending":
@@ -48,35 +48,35 @@ def index():
     return render_template("approvals.html", events=q, tab=filter_tab, counts=counts)
 
 
-@bp.route("/<int:event_id>/approve", methods=["POST"])
+@bp.route("/<int:eid>/approve", methods=["POST"])
 @login_required
 @role_required("SSG", "SAS")
-def approve(event_id):
-    ev = db.session.get(Event, event_id) or abort(404)
+def approve(eid):
+    ev = db.session.get(Event, eid) or abort(404)
     remarks = request.form.get("remarks", "").strip()
 
     if current_user.role == "SSG" and ev.status == "PENDING_SSG":
         ev.status = "PENDING_SAS"
         ev.remarks = remarks or "Endorsed by SSG."
-        flash(f"“{ev.title}” endorsed to SAS for final approval.", "success")
+        flash(f"\u201c{ev.title}\u201d endorsed to SAS.", "success")
     elif current_user.role == "SAS" and ev.status == "PENDING_SAS":
         ev.status = "APPROVED"
         ev.remarks = remarks or "Approved by SAS."
-        flash(f"“{ev.title}” has been APPROVED.", "success")
+        flash(f"\u201c{ev.title}\u201d APPROVED.", "success")
     else:
-        flash("This event is not awaiting your approval.", "warning")
+        flash("Not awaiting your approval.", "warning")
+
     db.session.commit()
     return redirect(url_for("approvals.index"))
 
 
-@bp.route("/<int:event_id>/reject", methods=["POST"])
+@bp.route("/<int:eid>/reject", methods=["POST"])
 @login_required
 @role_required("SSG", "SAS")
-def reject(event_id):
-    ev = db.session.get(Event, event_id) or abort(404)
-    remarks = request.form.get("remarks", "").strip() or "No reason provided."
+def reject(eid):
+    ev = db.session.get(Event, eid) or abort(404)
     ev.status = "REJECTED"
-    ev.remarks = remarks
+    ev.remarks = request.form.get("remarks", "No reason provided.").strip()
     db.session.commit()
-    flash(f"“{ev.title}” was rejected.", "info")
+    flash(f"\u201c{ev.title}\u201d rejected.", "info")
     return redirect(url_for("approvals.index"))

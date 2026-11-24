@@ -1,100 +1,239 @@
 {% extends "base.html" %}
-{% block title %}Reports{% endblock %}
+{% block title %}Reports · EVENTHANDLER{% endblock %}
 {% block content %}
-<div>
-  <h1 class="text-2xl lg:text-3xl font-extrabold text-slate-900">Statistical Reports</h1>
-  <p class="text-sm text-slate-500 mt-1">Filter attendance data and export official sheets.</p>
-</div>
 
-<!-- Filters -->
-<form method="GET" class="mt-5 bg-white rounded-2xl border border-slate-200 p-4 grid sm:grid-cols-2 lg:grid-cols-5 gap-3">
-  <select name="event_id" class="rounded-xl border border-slate-300 px-3 py-2.5 text-sm">
-    <option value="">All events</option>
-    {% for ev in events %}
-      <option value="{{ ev.id }}" {{ 'selected' if request.args.get('event_id') == ev.id|string }}>{{ ev.title }}</option>
-    {% endfor %}
-  </select>
-  <select name="organization" class="rounded-xl border border-slate-300 px-3 py-2.5 text-sm">
-    <option value="">All organizations</option>
-    {% for u in orgs %}
-      <option value="{{ u.id }}" {{ 'selected' if request.args.get('organization') == u.id|string }}>
-        {{ u.organization_name or u.full_name }}
-      </option>
-    {% endfor %}
-  </select>
-  <input type="date" name="date_from" value="{{ request.args.get('date_from','') }}"
-         class="rounded-xl border border-slate-300 px-3 py-2.5 text-sm">
-  <input type="date" name="date_to" value="{{ request.args.get('date_to','') }}"
-         class="rounded-xl border border-slate-300 px-3 py-2.5 text-sm">
-  <div class="flex gap-2">
-    <button class="flex-1 py-2.5 rounded-xl bg-royal-500 hover:bg-royal-600 text-white text-sm font-semibold">Filter</button>
-    <a href="{{ url_for('reports.index') }}"
-       class="py-2.5 px-3 rounded-xl border border-slate-300 text-sm font-semibold text-slate-600">Reset</a>
+<header class="app-header">
+  <div class="header-row">
+    <div>
+      <p class="header-title">Reports</p>
+      <p class="header-sub">Attendance &amp; event performance</p>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center">
+      <a href="{{ url_for('reports.export_csv') }}" class="icon-btn"
+         title="Download CSV" aria-label="Download CSV">
+        <i data-lucide="download" class="icon"></i>
+      </a>
+      <a href="{{ url_for('auth.logout') }}" class="icon-btn"
+         title="Sign out" aria-label="Sign out">
+        <i data-lucide="log-out" class="icon"></i>
+      </a>
+    </div>
   </div>
-</form>
+</header>
 
-<!-- Export buttons -->
-<div class="mt-4 flex flex-wrap gap-2">
-  <a href="{{ url_for('reports.export_csv', **request.args) }}"
-     class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-semibold">
-    <i data-lucide="download" class="w-4 h-4"></i> Export CSV
-  </a>
-  <a href="{{ url_for('reports.export_xlsx', **request.args) }}"
-     class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold">
-    <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> Export Excel (.xlsx)
-  </a>
-</div>
+<main class="app-main">
 
-<!-- Per-event summary -->
-<h2 class="mt-8 mb-3 font-bold text-slate-900">Per-Event Summary</h2>
-<div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-  {% for s in summary %}
-    <div class="bg-white rounded-2xl border border-slate-200 p-4">
-      <p class="text-xs font-semibold text-royal-600 truncate">{{ s.event.title }}</p>
-      <p class="text-xs text-slate-500">{{ s.event.event_date.strftime('%b %d, %Y') if s.event.event_date }}</p>
-      <div class="mt-3 grid grid-cols-3 text-center">
-        <div><p class="text-lg font-extrabold text-slate-900">{{ s.total }}</p><p class="text-[10px] text-slate-500">TOTAL</p></div>
-        <div><p class="text-lg font-extrabold text-emerald-600">{{ s.present }}</p><p class="text-[10px] text-slate-500">PRESENT</p></div>
-        <div><p class="text-lg font-extrabold text-rose-600">{{ s.late }}</p><p class="text-[10px] text-slate-500">LATE</p></div>
+  <!-- Filter seg -->
+  <div style="display:flex;gap:6px;margin-bottom:12px">
+    <button type="button" class="btn btn-xs btn-primary" data-seg="attendance">Attendance</button>
+    <button type="button" class="btn btn-xs btn-ghost"   data-seg="events">Events</button>
+  </div>
+
+  <!-- KPI grid -->
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px">
+    <div class="card card-pad" style="padding:12px 8px;text-align:center">
+      <p style="font-size:20px;font-weight:800;color:var(--navy);line-height:1.05;letter-spacing:-.02em">
+        {{ '{:,}'.format(total_present) }}
+      </p>
+      <p style="font-size:9px;font-weight:700;color:var(--muted);letter-spacing:.06em;margin-top:5px">
+        TOTAL PRESENT
+      </p>
+    </div>
+    <div class="card card-pad" style="padding:12px 8px;text-align:center">
+      <p style="font-size:20px;font-weight:800;color:var(--navy);line-height:1.05;letter-spacing:-.02em">
+        {{ avg_rate }}%
+      </p>
+      <p style="font-size:9px;font-weight:700;color:var(--muted);letter-spacing:.06em;margin-top:5px">
+        AVG RATE
+      </p>
+    </div>
+    <div class="card card-pad" style="padding:12px 8px;text-align:center">
+      <p style="font-size:20px;font-weight:800;color:var(--navy);line-height:1.05;letter-spacing:-.02em">
+        {{ no_shows }}
+      </p>
+      <p style="font-size:9px;font-weight:700;color:var(--muted);letter-spacing:.06em;margin-top:5px">
+        NO-SHOWS
+      </p>
+    </div>
+  </div>
+
+  <!-- Attendance panel -->
+  <div data-seg-panel="attendance" style="display:flex;flex-direction:column;gap:14px">
+
+    <div class="card card-pad">
+      <div class="section-head" style="margin-bottom:10px">
+        <h2 class="section-title">Attendance by organization</h2>
+        <span class="badge info">This term</span>
+      </div>
+      <div style="position:relative;height:150px">
+        <canvas id="barChart"></canvas>
       </div>
     </div>
-  {% endfor %}
-</div>
 
-<!-- Detailed log -->
-<h2 class="mt-8 mb-3 font-bold text-slate-900">Attendance Detail ({{ logs|length }})</h2>
-<div class="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
-  <table class="min-w-full text-sm">
-    <thead class="bg-slate-50 text-slate-600">
-      <tr>
-        <th class="text-left px-4 py-3 font-semibold">Event</th>
-        <th class="text-left px-4 py-3 font-semibold">Student</th>
-        <th class="text-left px-4 py-3 font-semibold">Org</th>
-        <th class="text-left px-4 py-3 font-semibold">Time In</th>
-        <th class="text-left px-4 py-3 font-semibold">Status</th>
-      </tr>
-    </thead>
-    <tbody class="divide-y divide-slate-100">
-      {% for l in logs %}
-        <tr class="hover:bg-slate-50">
-          <td class="px-4 py-3">{{ l.event.title }}</td>
-          <td class="px-4 py-3">
-            <p class="font-medium text-slate-800">{{ l.student.full_name }}</p>
-            <p class="text-xs text-slate-500">{{ l.student.school_id }}</p>
-          </td>
-          <td class="px-4 py-3 text-slate-600">{{ l.student.organization_name or '—' }}</td>
-          <td class="px-4 py-3 text-slate-600">{{ l.time_in.strftime('%b %d, %I:%M %p') }}</td>
-          <td class="px-4 py-3">
-            <span class="text-xs font-bold px-2 py-1 rounded-full
-                         {{ 'bg-rose-50 text-rose-700' if l.status == 'LATE' else 'bg-emerald-50 text-emerald-700' }}">
-              {{ l.status }}
+    <div class="card card-pad">
+      <div class="section-head" style="margin-bottom:10px">
+        <h2 class="section-title">Overall breakdown</h2>
+        <span class="badge approved">On target</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:16px">
+        <div style="position:relative;width:112px;height:112px;flex:0 0 auto">
+          <canvas id="donutChart"></canvas>
+          <div style="position:absolute;inset:0;display:grid;place-items:center;pointer-events:none">
+            <div style="text-align:center">
+              <div style="font-size:21px;font-weight:800;line-height:1;color:var(--navy)">
+                {{ avg_rate }}%
+              </div>
+              <div style="font-size:9px;font-weight:700;color:var(--muted);letter-spacing:.06em;margin-top:2px">
+                PRESENT
+              </div>
+            </div>
+          </div>
+        </div>
+        <div style="flex:1;display:flex;flex-direction:column;gap:9px">
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px">
+            <span style="display:inline-flex;align-items:center;gap:6px;color:#475467">
+              <i style="width:8px;height:8px;border-radius:50%;background:var(--navy);display:inline-block"></i>
+              Present
             </span>
-          </td>
-        </tr>
-      {% else %}
-        <tr><td colspan="5" class="px-4 py-10 text-center text-slate-500">No records match your filters.</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
-</div>
+            <b style="color:var(--navy);font-weight:700">{{ present_pct }}%</b>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px">
+            <span style="display:inline-flex;align-items:center;gap:6px;color:#475467">
+              <i style="width:8px;height:8px;border-radius:50%;background:var(--gold);display:inline-block"></i>
+              Late
+            </span>
+            <b style="color:var(--navy);font-weight:700">{{ late_pct }}%</b>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px">
+            <span style="display:inline-flex;align-items:center;gap:6px;color:#475467">
+              <i style="width:8px;height:8px;border-radius:50%;background:var(--rej);display:inline-block"></i>
+              Absent
+            </span>
+            <b style="color:var(--navy);font-weight:700">{{ absent_pct }}%</b>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Events panel -->
+  <div data-seg-panel="events" style="display:none">
+    <div class="card card-pad">
+      <div class="section-head" style="margin-bottom:10px">
+        <h2 class="section-title">Event performance</h2>
+        <span class="badge info">Recent</span>
+      </div>
+      <div>
+        {% for s in summary %}
+        <div class="list-row">
+          <div class="avatar sm" style="background:#EBF0F8;color:#142B50">
+            <i data-lucide="calendar" style="width:15px;height:15px"></i>
+          </div>
+          <div style="flex:1;min-width:0">
+            <p class="row-title">{{ s.event.title }}</p>
+            <p class="row-sub">
+              {{ s.total }} attendees · {{ s.present }} present / {{ s.late }} late
+            </p>
+          </div>
+          <span class="badge {% if s.total > 15 %}approved{% elif s.total > 5 %}info{% else %}pending{% endif %}">
+            {% if s.total > 15 %}Best{% elif s.total > 5 %}Good{% else %}Low{% endif %}
+          </span>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Recent reports / exports -->
+  <div class="card card-pad" style="margin-top:14px">
+    <div class="section-head" style="margin-bottom:10px">
+      <h2 class="section-title">Recent reports</h2>
+      <a href="{{ url_for('reports.export_xlsx') }}" class="section-link">Export all</a>
+    </div>
+    <div>
+      <a href="{{ url_for('reports.export_csv') }}" class="list-row tap">
+        <div class="avatar sm" style="background:#EBF0F8;color:#142B50">
+          <i data-lucide="file-text" style="width:15px;height:15px"></i>
+        </div>
+        <div style="flex:1;min-width:0">
+          <p class="row-title">Current attendance summary</p>
+          <p class="row-sub">CSV · generated now</p>
+        </div>
+        <i data-lucide="download" class="chev"></i>
+      </a>
+      <a href="{{ url_for('reports.export_xlsx') }}" class="list-row tap">
+        <div class="avatar sm" style="background:#E7F6EF;color:#12805C">
+          <i data-lucide="table" style="width:15px;height:15px"></i>
+        </div>
+        <div style="flex:1;min-width:0">
+          <p class="row-title">Event calendar export</p>
+          <p class="row-sub">XLSX · generated now</p>
+        </div>
+        <i data-lucide="download" class="chev"></i>
+      </a>
+    </div>
+  </div>
+
+</main>
+{% endblock %}
+
+{% block scripts %}
+<script>
+/* Seg control: toggle .btn-primary <-> .btn-ghost and swap panels */
+document.querySelectorAll('[data-seg]').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    document.querySelectorAll('[data-seg]').forEach(function (b) {
+      b.classList.remove('btn-primary');
+      b.classList.add('btn-ghost');
+    });
+    btn.classList.remove('btn-ghost');
+    btn.classList.add('btn-primary');
+    document.querySelectorAll('[data-seg-panel]').forEach(function (p) {
+      p.style.display = (p.dataset.segPanel === btn.dataset.seg) ? '' : 'none';
+    });
+  });
+});
+
+/* Bar chart — first bar navy, others light navy */
+new Chart(document.getElementById('barChart'), {
+  type: 'bar',
+  data: {
+    labels: ['Eng', 'Bus', 'Sci', 'Arts', 'Med', 'Law'],
+    datasets: [{
+      data: [92, 78, 84, 68, 86, 71],
+      backgroundColor: ['#142B50', '#C5D0E0', '#C5D0E0', '#C5D0E0', '#C5D0E0', '#C5D0E0'],
+      borderRadius: 8,
+      borderSkipped: false
+    }]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: { legend: { display: false } },
+    scales: {
+      y: { beginAtZero: true, max: 100, display: false },
+      x: { grid: { display: false }, ticks: { color: '#94a3b8', font: { size: 10, weight: 600 } } }
+    }
+  }
+});
+
+/* Donut chart — navy / gold / red to match badges */
+new Chart(document.getElementById('donutChart'), {
+  type: 'doughnut',
+  data: {
+    labels: ['Present', 'Late', 'Absent'],
+    datasets: [{
+      data: [{{ present_pct }}, {{ late_pct }}, {{ absent_pct }}],
+      backgroundColor: ['#142B50', '#E5AD32', '#B42318'],
+      borderWidth: 0,
+      cutout: '76%'
+    }]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: { legend: { display: false }, tooltip: { enabled: false } }
+  }
+});
+</script>
 {% endblock %}

@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% block title %}Create Event Proposal{% endblock %}
+{% block content %}
+<header class="app-header light">
+  <a href="{{ url_for('events.list_events') }}" class="icon-btn light" aria-label="Back">
+    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
+  </a>
+  <div style="flex:1;min-width:0;">
+    <p class="header-title">Create Event Proposal</p>
+    <p class="header-sub">Draft · not yet submitted</p>
+  </div>
+  <span class="badge draft">Draft</span>
+</header>
+
+<div style="flex:0 0 auto;background:#fff;border-bottom:1px solid var(--line);padding:10px 16px 12px;">
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+    <span style="font-size:10.5px;font-weight:700;color:#142B50;letter-spacing:.03em;text-transform:uppercase;">6 sections · 32 fields</span>
+    <span style="font-size:10.5px;font-weight:600;color:#667085;">Autosaved</span>
+  </div>
+  <div style="display:flex;gap:4px;">
+    {% for i in range(6) %}
+    <i style="flex:1;height:5px;border-radius:99px;background:{% if i < 4 %}var(--navy){% elif i == 4 %}var(--gold){% else %}#E4E9F0{% endif %};"></i>
+    {% endfor %}
+  </div>
+</div>
+
+<form method="POST" action="{{ url_for('events.create_event') }}" class="app-main">
+
+  <!-- A · Event Info -->
+  <div class="card card-pad" style="margin-bottom:12px;">
+    <div style="display:flex;align-items:center;gap:9px;margin-bottom:13px;">
+      <span style="width:24px;height:24px;border-radius:8px;background:var(--navy);color:#fff;font-size:11px;font-weight:800;display:grid;place-items:center;">A</span>
+      <div>
+        <p style="font-size:13px;font-weight:700;color:#142B50;">Event Information</p>
+        <p style="font-size:10.5px;color:#98A2B3;">What is your event about?</p>
+      </div>
+    </div>
+    <div class="field">
+      <label class="label">Event title <span class="req">*</span></label>
+      <input class="input" name="title" required placeholder="e.g. Intro to AI Bootcamp">
+    </div>
+    <div class="field">
+      <label class="label">Event description <span class="req">*</span></label>
+      <textarea class="textarea" name="description" required placeholder="What will happen at this event?"></textarea>
+    </div>
+    <div class="field">
+      <label class="label">Target participants <span class="req">*</span></label>
+      <input class="input" name="target_audience" required placeholder="e.g. CSS members and BS Computer Science students">
+    </div>
+  </div>
+
+  <!-- B · Schedule -->
+  <div class="card card-pad" style="margin-bottom:12px;">
+    <div style="display:flex;align-items:center;gap:9px;margin-bottom:13px;">
+      <span style="width:24px;height:24px;border-radius:8px;background:var(--navy);color:#fff;font-size:11px;font-weight:800;display:grid;place-items:center;">B</span>
+      <div>
+        <p style="font-size:13px;font-weight:700;color:#142B50;">Event Schedule</p>
+        <p style="font-size:10.5px;color:#98A2B3;">When will it happen?</p>
+      </div>
+    </div>
+    <div class="field">
+      <label class="label">Proposed event date <span class="req">*</span></label>
+      <input class="input" type="date" name="event_date" required>
+    </div>
+    <div style="display:flex;gap:8px;">
+      <div class="field" style="flex:1;">
+        <label class="label">Start time <span class="req">*</span></label>
+        <input class="input" type="time" name="start_time" required>
+      </div>
+      <div class="field" style="flex:1;margin-bottom:0;">
+        <label class="label">End time <span class="req">*</span></label>
+        <input class="input" type="time" name="end_time" required>
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:10px;background:#F7F9FC;border:1px solid var(--line2);border-radius:10px;padding:8px 10px;">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#667085" stroke-width="2" stroke-linecap="round" style="flex:0 0 auto;margin-top:1px;"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>
+      <p style="font-size:10.5px;color:#667085;line-height:1.45;">SAS requires proposals 14 days before the event.</p>
+    </div>
+  </div>
+
+  <!-- C · Location -->
+  <div class="card card-pad" style="margin-bottom:12px;">
+    <div style="display:flex;align-items:center;gap:9px;margin-bottom:13px;">
+      <span style="width:24px;height:24px;border-radius:8px;background:var(--navy);color:#fff;font-size:11px;font-weight:800;display:grid;place-items:center;">C</span>
+      <div>
+        <p style="font-size:13px;font-weight:700;color:#142B50;">Location</p>
+        <p style="font-size:10.5px;color:#98A2B3;">Where will it be held?</p>
+      </div>
+    </div>
+    <div class="field">
+      <label class="label">Proposed venue <span class="req">*</span></label>
+      <input class="input" name="venue" required placeholder="e.g. Computer Laboratory 3">
+    </div>
+  </div>
+
+  <!-- D · Organization -->
+  <div class="card card-pad" style="margin-bottom:12px;">
+    <div style="display:flex;align-items:center;gap:9px;margin-bottom:13px;">
+      <span style="width:24px;height:24px;border-radius:8px;background:var(--navy);color:#fff;font-size:11px;font-weight:800;display:grid;place-items:center;">D</span>
+      <div>
+        <p style="font-size:13px;font-weight:700;color:#142B50;">Event Organization</p>
+        <p style="font-size:10.5px;color:#98A2B3;">Who is accountable?</p>
+      </div>
+    </div>
+    <div class="field">
+      <label class="label">Organizing club</label>
+      <input class="input" value="{{ current_user.organization_name or 'Club' }}" readonly style="background:#F7F9FC;color:#667085;">
+    </div>
+    <div class="field">
+      <label class="label">Event coordinator</label>
+      <input class="input" value="{{ current_user.full_name }}" readonly style="background:#F7F9FC;color:#667085;">
+    </div>
+  </div>
+
+  <!-- E · Budget -->
+  <div class="card card-pad" style="margin-bottom:12px;">
+    <div style="display:flex;align-items:center;gap:9px;margin-bottom:13px;">
+      <span style="width:24px;height:24px;border-radius:8px;background:var(--navy);color:#fff;font-size:11px;font-weight:800;display:grid;place-items:center;">E</span>
+      <div>
+        <p style="font-size:13px;font-weight:700;color:#142B50;">Budget &amp; Resources</p>
+        <p style="font-size:10.5px;color:#98A2B3;">How much will it cost?</p>
+      </div>
+    </div>
+    <div class="field">
+      <label class="label">Estimated budget (PHP) <span class="req">*</span></label>
+      <input class="input" name="budget" type="number" step="0.01" required placeholder="0.00">
+    </div>
+  </div>
+
+  <!-- F · Consent -->
+  <label style="display:flex;gap:9px;align-items:flex-start;background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;">
+    <input type="checkbox" checked required style="margin-top:2px;accent-color:#142B50;width:16px;height:16px;">
+    <span style="font-size:11px;color:#475467;line-height:1.5;">I certify that the information provided is accurate and that this event complies with university policies.</span>
+  </label>
+
+  <div style="height:100px;"></div>
+
+  <div style="position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;max-width:393px;display:flex;gap:8px;background:#fff;border-top:1px solid var(--line);padding:10px 14px calc(10px + env(safe-area-inset-bottom));z-index:30;">
+    <a href="{{ url_for('events.list_events') }}" class="btn btn-ghost" style="flex:0 0 auto;padding:0 12px;">Cancel</a>
+    <button type="submit" class="btn btn-primary" style="flex:1;">
+      Submit to SAS
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 14-7-4 14-3-5-7-2Z"/></svg>
+    </button>
+  </div>
+</form>
+{% endblock %}

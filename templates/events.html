@@ -1,93 +1,115 @@
 {% extends "base.html" %}
-{% block title %}Events{% endblock %}
+{% block title %}Events · EVENTHANDLER{% endblock %}
 {% block content %}
-<div x-data="{ newEvent: false }">
-  <div class="flex flex-wrap items-center justify-between gap-3">
+
+<header class="app-header">
+  <div class="header-row">
     <div>
-      <h1 class="text-2xl lg:text-3xl font-extrabold text-slate-900">Events</h1>
-      <p class="text-sm text-slate-500 mt-1">Browse, launch scanners, or propose a new event.</p>
+      <p class="header-title">Events</p>
+      <p class="header-sub">{{ upcoming_count }} upcoming · {{ events|length }} total</p>
     </div>
-    {% if current_user.role in ['CLUB','SSG','SAS'] %}
-      <button @click="newEvent = true"
-              class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-royal-500 hover:bg-royal-600 text-white text-sm font-semibold">
-        <i data-lucide="plus" class="w-4 h-4"></i> New Event Proposal
-      </button>
-    {% endif %}
+    <div style="display:flex;gap:8px;align-items:center">
+      {% if current_user.role == 'CLUB' %}
+      <a href="{{ url_for('events.create_proposal_form') }}"
+         class="icon-btn" title="New proposal" aria-label="New proposal">
+        <i data-lucide="plus" class="icon"></i>
+      </a>
+      {% endif %}
+      <a href="{{ url_for('auth.logout') }}" class="icon-btn" title="Sign out" aria-label="Sign out">
+        <i data-lucide="log-out" class="icon"></i>
+      </a>
+    </div>
   </div>
+</header>
 
-  <div class="mt-5 grid md:grid-cols-2 gap-4">
-    {% for ev in events %}
-      <div class="bg-white rounded-2xl border border-slate-200 p-5">
-        <div class="flex items-start justify-between gap-3">
-          <div>
-            <p class="text-xs font-semibold text-royal-600">{{ ev.organizer.organization_name or ev.organizer.full_name }}</p>
-            <h3 class="mt-1 font-bold text-slate-900">{{ ev.title }}</h3>
-            <p class="text-sm text-slate-500 mt-1">{{ ev.venue }} · {{ ev.event_date.strftime('%b %d, %Y') if ev.event_date }}</p>
-            <p class="text-xs text-slate-400 mt-1">
-              {{ ev.start_time.strftime('%I:%M %p') if ev.start_time }} –
-              {{ ev.end_time.strftime('%I:%M %p') if ev.end_time }}
-            </p>
-          </div>
-          <span class="text-xs font-bold px-2 py-1 rounded-full bg-{{ ev.status_color }}-50 text-{{ ev.status_color }}-700 whitespace-nowrap">
-            {{ ev.status_label }}
-          </span>
-        </div>
+<main class="app-main">
 
-        <div class="mt-4 flex items-center justify-between text-xs text-slate-500">
-          <span class="flex items-center gap-1">
-            <i data-lucide="users" class="w-3.5 h-3.5"></i>
-            {{ ev.attendance_logs|length }} checked-in
-          </span>
-          {% if ev.status == 'APPROVED' %}
-            <a href="{{ url_for('events.scanner', event_id=ev.id) }}"
-               class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-royal-500 hover:bg-royal-600 text-white font-semibold">
-              <i data-lucide="scan-line" class="w-3.5 h-3.5"></i> Launch Scanner
-            </a>
-          {% endif %}
-        </div>
-      </div>
-    {% else %}
-      <div class="md:col-span-2 bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center">
-        <i data-lucide="calendar-x" class="w-10 h-10 text-slate-400 mx-auto"></i>
-        <p class="mt-2 text-slate-500">No events to display.</p>
-      </div>
+  <!-- Status filter pills -->
+  {% set current_status = request.args.get('status', '') %}
+  <div class="no-sb" style="display:flex;gap:6px;overflow-x:auto;margin-bottom:12px;padding-bottom:2px">
+    {% for key, label in [('', 'All'), ('APPROVED', 'Approved'),
+                          ('PENDING_SSG', 'Pending SSG'),
+                          ('PENDING_SAS', 'Pending SAS'),
+                          ('REJECTED', 'Rejected')] %}
+      {% if key %}
+        {% set href = url_for('events.list_events', status=key) %}
+      {% else %}
+        {% set href = url_for('events.list_events') %}
+      {% endif %}
+      <a href="{{ href }}"
+         class="btn btn-xs {% if current_status == key %}btn-primary{% else %}btn-ghost{% endif %}"
+         style="flex:0 0 auto">{{ label }}</a>
     {% endfor %}
   </div>
 
-  <!-- New event modal -->
-  <div x-show="newEvent" x-cloak
-       class="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center px-4 py-6 overflow-y-auto">
-    <div @click.away="newEvent = false" class="bg-white rounded-2xl p-6 w-full max-w-lg my-auto">
-      <h3 class="text-lg font-bold text-slate-900">Propose a new event</h3>
-      <form method="POST" action="{{ url_for('events.create_event') }}" class="mt-4 grid gap-3">
-        <input name="title" required placeholder="Event title"
-               class="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm focus:ring-2 focus:ring-royal-500 outline-none">
-        <textarea name="description" rows="2" placeholder="Short description"
-                  class="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm focus:ring-2 focus:ring-royal-500 outline-none"></textarea>
-        <div class="grid grid-cols-2 gap-3">
-          <input name="venue" required placeholder="Venue"
-                 class="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm focus:ring-2 focus:ring-royal-500 outline-none">
-          <input name="event_date" type="date" required
-                 class="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm focus:ring-2 focus:ring-royal-500 outline-none">
-          <input name="start_time" type="time" required
-                 class="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm focus:ring-2 focus:ring-royal-500 outline-none">
-          <input name="end_time" type="time" required
-                 class="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm focus:ring-2 focus:ring-royal-500 outline-none">
-        </div>
-        <input name="target_audience" placeholder="Target audience (optional)"
-               class="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm focus:ring-2 focus:ring-royal-500 outline-none">
-        <div class="flex justify-end gap-2 mt-2">
-          <button type="button" @click="newEvent = false"
-                  class="px-4 py-2 rounded-xl border border-slate-300 text-sm font-semibold">Cancel</button>
-          <button type="submit"
-                  class="px-4 py-2 rounded-xl bg-royal-500 hover:bg-royal-600 text-white text-sm font-semibold">Submit</button>
-        </div>
-      </form>
+  {% if not events %}
+    <div class="card card-pad" style="text-align:center;padding:32px 16px">
+      <i data-lucide="calendar-x" style="width:40px;height:40px;color:#B6C0CE;margin:0 auto 10px"></i>
+      <p class="row-title">No events yet</p>
+      <p class="row-sub" style="margin-bottom:12px">Create your first proposal to get started.</p>
+      {% if current_user.role == 'CLUB' %}
+      <a href="{{ url_for('events.create_proposal_form') }}" class="btn btn-primary btn-sm">
+        <i data-lucide="plus"></i> New proposal
+      </a>
+      {% endif %}
     </div>
-  </div>
-</div>
-{% endblock %}
+  {% else %}
 
-{% block head %}
-<style> [x-cloak] { display: none !important; } </style>
+    {% for ev in events %}
+      {% set status_class = 'approved' if ev.status == 'APPROVED'
+                            else ('pending' if ev.status.startswith('PENDING')
+                            else ('rejected' if ev.status == 'REJECTED' else 'draft')) %}
+      <div class="card card-pad" style="margin-bottom:10px">
+
+        <!-- Clickable header → details -->
+        <a href="{{ url_for('events.details', eid=ev.id) }}"
+           style="display:block;text-decoration:none;color:inherit">
+          <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">
+            <div style="min-width:0;flex:1">
+              <p class="row-title" style="font-size:14px;margin-bottom:2px">{{ ev.title }}</p>
+              <p class="row-sub">
+                <i data-lucide="map-pin" style="width:12px;height:12px;vertical-align:-2px"></i>
+                {{ ev.venue or 'TBA' }} ·
+                {{ ev.event_date.strftime('%b %d, %Y') }}
+              </p>
+              {% if ev.start_time and ev.end_time %}
+              <p class="row-sub" style="margin-top:2px">
+                <i data-lucide="clock" style="width:12px;height:12px;vertical-align:-2px"></i>
+                {{ ev.start_time.strftime('%I:%M %p').lstrip('0') }} –
+                {{ ev.end_time.strftime('%I:%M %p').lstrip('0') }}
+              </p>
+              {% endif %}
+            </div>
+            <span class="badge {{ status_class }}">
+              <span class="dot"></span>
+              {% if ev.status == 'PENDING_SSG' %}Pending SSG
+              {% elif ev.status == 'PENDING_SAS' %}Pending SAS
+              {% elif ev.status == 'APPROVED' %}Approved
+              {% elif ev.status == 'REJECTED' %}Rejected
+              {% else %}{{ ev.status.replace('_', ' ')|title }}{% endif %}
+            </span>
+          </div>
+        </a>
+
+        <!-- Approved: attendance / scanner actions -->
+        {% if ev.status == 'APPROVED' %}
+        <div class="divider"></div>
+        <div style="display:flex;gap:8px">
+          <a href="{{ url_for('events.attendance', eid=ev.id) }}"
+             class="btn btn-sm btn-outline" style="flex:1">
+            <i data-lucide="clipboard-check"></i> Attendance
+          </a>
+          <a href="{{ url_for('events.scanner', eid=ev.id) }}"
+             class="btn btn-sm btn-gold" style="flex:1">
+            <i data-lucide="qr-code"></i> Scanner
+          </a>
+        </div>
+        {% endif %}
+
+      </div>
+    {% endfor %}
+
+  {% endif %}
+
+</main>
 {% endblock %}

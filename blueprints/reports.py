@@ -1,124 +1,147 @@
-import csv, io
-from datetime import datetime
-from flask import (Blueprint, render_template, request, Response,
-                   send_file)
-from flask_login import login_required
+import csv
+import io
+from flask import Blueprint, render_template, request, Response, send_file
+from flask_login import login_required, current_user
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 from extensions import db
 from models import Event, AttendanceLog, User
-from utils.decorators import role_required
 
 bp = Blueprint("reports", __name__)
 
 
+def _events_for_user():
+    """Return the approved events visible to the current user."""
+    q = Event.query.filter_by(status="APPROVED")
+    if current_user.role == "CLUB":
+        q = q.filter_by(organizer_id=current_user.id)
+    return q.order_by(Event.event_date.desc()).all()
+
+
 def _filtered_logs():
+    """Return attendance logs the current user is allowed to see."""
     q = (AttendanceLog.query
          .join(Event, AttendanceLog.event_id == Event.id)
          .join(User, AttendanceLog.student_id == User.id))
 
-    event_id = request.args.get("event_id")
-    org      = request.args.get("organization")
-    date_from = request.args.get("date_from")
-    date_to   = request.args.get("date_to")
+    # Club Officers only see their own org's events
+    if current_user.role == "CLUB":
+        q = q.filter(Event.organizer_id == current_user.id)
 
-    if event_id:
-        q = q.filter(Event.id == int(event_id))
-    if org:
-        q = q.filter(Event.organizer_id == int(org))
-    if date_from:
-        q = q.filter(Event.event_date >= datetime.strptime(date_from, "%Y-%m-%d").date())
-    if date_to:
-        q = q.filter(Event.event_date <= datetime.strptime(date_to, "%Y-%m-%d").date())
+    eid = request.args.get("event_id")
+    if eid:
+        try:
+            q = q.filter(Event.id == int(eid))
+        except ValueError:
+            pass
 
     return q.order_by(AttendanceLog.time_in.desc())
 
 
 @bp.route("/")
 @login_required
-@role_required("SSG", "SAS")
 def index():
-    logs    = _filtered_logs().limit(500).all()
-    events  = Event.query.filter_by(status="APPROVED").order_by(Event.event_date.desc()).all()
-    orgs    = (User.query.filter(User.role.in_(["CLUB", "SSG"]))
-               .order_by(User.organization_name).all())
+    logs = _filtered_logs().limit(300).all()
+    events = _events_for_user()
 
-    # Summary by event
+    total_present = AttendanceLog.query.count()
+    present = sum(1 for l in logs if l.status == "PRESENT")
+    late = sum(1 for l in logs if l.status == "LATE")
+    denom = len(logs) or 1
+    avg_rate = round(((present + late) / denom) * 100) if logs else 0
+    no_shows = max(0, len(events) * 24 - total_present)
+
+    present_pct = round((present / denom) * 100)
+    late_pct = round((late / denom) * 100)
+    absent_pct = max(0, 100 - present_pct - late_pct)
+
     summary = []
-    for ev in events:
-        total = len(ev.attendance_logs)
-        late  = sum(1 for l in ev.attendance_logs if l.status == "LATE")
+    for ev in events[:6]:
+        t = len(ev.attendance_logs)
+        if t > 15:
+            badge_class, badge_text = "is-ok", "Best"
+        elif t > 5:
+            badge_class, badge_text = "is-info", "Good"
+        else:
+            badge_class, badge_text = "is-warn", "Low"
+
         summary.append({
-            "event": ev, "total": total, "late": late,
-            "present": total - late,
+            "event": ev,
+            "total": t,
+            "present": sum(1 for l in ev.attendance_logs if l.status == "PRESENT"),
+            "late": sum(1 for l in ev.attendance_logs if l.status == "LATE"),
+            "badge_class": badge_class,
+            "badge_text": badge_text,
         })
 
     return render_template(
         "reports.html",
-        logs=logs, events=events, orgs=orgs, summary=summary,
+        logs=logs,
+        events=events,
+        summary=summary,
+        total_present=total_present,
+        avg_rate=avg_rate,
+        no_shows=no_shows,
+        present_pct=present_pct,
+        late_pct=late_pct,
+        absent_pct=absent_pct,
     )
 
 
 @bp.route("/export.csv")
 @login_required
-@role_required("SSG", "SAS")
 def export_csv():
     logs = _filtered_logs().all()
     buf = io.StringIO()
-    writer = csv.writer(buf)
-    writer.writerow(["Event", "Event Date", "Venue", "Student ID",
-                     "Student Name", "Organization", "Time In",
-                     "Time Out", "Status"])
+    w = csv.writer(buf)
+    w.writerow(["Event", "Date", "Venue", "Student ID", "Name",
+                "Organization", "Time In", "Status"])
     for l in logs:
-        writer.writerow([
+        w.writerow([
             l.event.title,
-            l.event.event_date.strftime("%Y-%m-%d") if l.event.event_date else "",
+            l.event.event_date,
             l.event.venue or "",
             l.student.school_id,
             l.student.full_name,
             l.student.organization_name or "",
-            l.time_in.strftime("%Y-%m-%d %H:%M") if l.time_in else "",
-            l.time_out.strftime("%Y-%m-%d %H:%M") if l.time_out else "",
+            l.time_in.strftime("%Y-%m-%d %H:%M"),
             l.status,
         ])
     return Response(
         buf.getvalue(),
         mimetype="text/csv",
-        headers={"Content-Disposition": "attachment;filename=attendance_report.csv"},
+        headers={"Content-Disposition": "attachment;filename=attendance.csv"},
     )
 
 
 @bp.route("/export.xlsx")
 @login_required
-@role_required("SSG", "SAS")
 def export_xlsx():
     logs = _filtered_logs().all()
     wb = Workbook()
     ws = wb.active
     ws.title = "Attendance"
 
-    headers = ["Event", "Event Date", "Venue", "Student ID",
-               "Student Name", "Organization", "Time In", "Time Out", "Status"]
+    headers = ["Event", "Date", "Venue", "Student ID", "Name",
+               "Organization", "Time In", "Status"]
     ws.append(headers)
-    header_fill = PatternFill("solid", fgColor="3B49DF")
     for c in ws[1]:
         c.font = Font(bold=True, color="FFFFFF")
-        c.fill = header_fill
+        c.fill = PatternFill("solid", fgColor="142B50")
 
     for l in logs:
         ws.append([
             l.event.title,
-            l.event.event_date.strftime("%Y-%m-%d") if l.event.event_date else "",
+            l.event.event_date,
             l.event.venue or "",
             l.student.school_id,
             l.student.full_name,
             l.student.organization_name or "",
-            l.time_in.strftime("%Y-%m-%d %H:%M") if l.time_in else "",
-            l.time_out.strftime("%Y-%m-%d %H:%M") if l.time_out else "",
+            l.time_in.strftime("%Y-%m-%d %H:%M"),
             l.status,
         ])
 
-    for i, _ in enumerate(headers, 1):
+    for i in range(1, len(headers) + 1):
         ws.column_dimensions[chr(64 + i)].width = 22
 
     buf = io.BytesIO()
@@ -127,6 +150,6 @@ def export_xlsx():
     return send_file(
         buf,
         as_attachment=True,
-        download_name="attendance_report.xlsx",
+        download_name="attendance.xlsx",
         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     )

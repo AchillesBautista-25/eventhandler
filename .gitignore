@@ -1,45 +1,23 @@
-# Byte-compiled / cache
+﻿# Environment & Secrets
+.env
+*.env
+
+# Python & Virtual Environments
 __pycache__/
 *.py[cod]
-*.so
-.Python
-
-# Virtual environments
-.venv/
 venv/
+.venv/
 env/
-ENV/
 
-# Flask / instance
-instance/
+# SQLite Database & Local Uploads
 *.db
 *.sqlite
 *.sqlite3
-
-# Environment variables
-.env
-.env.*
-!.env.example
-
-# Google OAuth credentials — NEVER commit these
-client_secret_*.json
-*.apps.googleusercontent.com.json
-
-# Cloudflare tunnel
-.cloudflared/
-cert.pem
+instance/
+static/uploads/*
+!static/uploads/.gitkeep
 
 # IDE / OS
 .vscode/
 .idea/
-*.swp
 .DS_Store
-Thumbs.db
-
-# Test / coverage
-.pytest_cache/
-.coverage
-htmlcov/
-
-# Logs
-*.log

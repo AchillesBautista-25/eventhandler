@@ -17,12 +17,29 @@ def index():
     return render_template("settings.html", users=users)
 
 
+@bp.route("/members")
+@login_required
+def members():
+    """Club member roster — scoped to the current user's organization."""
+    q = User.query
+    if current_user.organization_name:
+        q = q.filter_by(organization_name=current_user.organization_name)
+    members = q.order_by(User.full_name).all()
+    return render_template("members.html", members=members)
+
+
 @bp.route("/profile", methods=["POST"])
 @login_required
 def update_profile():
-    current_user.full_name = request.form.get("full_name", current_user.full_name).strip()
-    current_user.email     = request.form.get("email", current_user.email).strip()
-    current_user.organization_name = request.form.get("organization_name", "").strip() or None
+    current_user.full_name = request.form.get(
+        "full_name", current_user.full_name
+    ).strip()
+    current_user.email = request.form.get(
+        "email", current_user.email
+    ).strip()
+    current_user.organization_name = (
+        request.form.get("organization_name", "").strip() or None
+    )
     db.session.commit()
     flash("Profile updated.", "success")
     return redirect(url_for("settings.index"))
@@ -31,9 +48,10 @@ def update_profile():
 @bp.route("/password", methods=["POST"])
 @login_required
 def update_password():
-    current = request.form.get("current_password", "")
-    new     = request.form.get("new_password", "")
-    if not current_user.check_password(current):
+    cur = request.form.get("current_password", "")
+    new = request.form.get("new_password", "")
+
+    if not current_user.check_password(cur):
         flash("Current password is incorrect.", "error")
     elif len(new) < 6:
         flash("New password must be at least 6 characters.", "error")
@@ -41,14 +59,15 @@ def update_password():
         current_user.set_password(new)
         db.session.commit()
         flash("Password updated.", "success")
+
     return redirect(url_for("settings.index"))
 
 
-@bp.route("/users/<int:user_id>/role", methods=["POST"])
+@bp.route("/users/<int:uid>/role", methods=["POST"])
 @login_required
 @role_required("SAS")
-def change_role(user_id):
-    user = db.session.get(User, user_id) or abort(404)
+def change_role(uid):
+    user = db.session.get(User, uid) or abort(404)
     new_role = request.form.get("role")
     if new_role not in ("CLUB", "SSG", "SAS"):
         abort(400)

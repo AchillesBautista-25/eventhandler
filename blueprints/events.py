@@ -1,9 +1,10 @@
-from datetime import datetime, date, time
-from flask import (Blueprint, render_template, request, redirect,
-                   url_for, flash, abort, jsonify)
+from datetime import datetime, date
+
+from flask import Blueprint, render_template, request, redirect, url_for, flash, abort
 from flask_login import login_required, current_user
+
 from extensions import db
-from models import Event, AttendanceLog
+from models import Event
 from utils.decorators import role_required
 
 bp = Blueprint("events", __name__)
@@ -12,21 +13,37 @@ bp = Blueprint("events", __name__)
 @bp.route("/")
 @login_required
 def list_events():
-    status_filter = request.args.get("status", "APPROVED")
-    q = Event.query
-    if status_filter != "ALL":
-        q = q.filter_by(status=status_filter)
+    status_filter = request.args.get("status")
 
     if current_user.role == "CLUB":
-        # Show events the user can attend (all approved) + their own proposals
-        events = (Event.query
-                  .filter((Event.status == "APPROVED") |
-                          (Event.organizer_id == current_user.id))
-                  .order_by(Event.event_date.desc()).all())
+        q = Event.query.filter(
+            (Event.status == "APPROVED") | (Event.organizer_id == current_user.id)
+        )
     else:
-        events = q.order_by(Event.event_date.desc()).all()
+        q = Event.query
 
-    return render_template("events.html", events=events, status_filter=status_filter)
+    if status_filter:
+        q = q.filter_by(status=status_filter)
+
+    events = q.order_by(Event.event_date.desc()).all()
+    today = date.today()
+    upcoming_count = Event.query.filter(
+        Event.status == "APPROVED", Event.event_date >= today
+    ).count()
+
+    return render_template(
+        "events.html",
+        events=events,
+        today=today,
+        upcoming_count=upcoming_count,
+    )
+
+
+@bp.route("/new", methods=["GET"])
+@login_required
+@role_required("CLUB", "SSG", "SAS")
+def create_proposal_form():
+    return render_template("create_proposal.html")
 
 
 @bp.route("/new", methods=["POST"])
@@ -43,22 +60,39 @@ def create_event():
             start_time=datetime.strptime(request.form["start_time"], "%H:%M").time(),
             end_time=datetime.strptime(request.form["end_time"], "%H:%M").time(),
             target_audience=request.form.get("target_audience", "").strip(),
+            budget=float(request.form.get("budget", 0) or 0),
             status="PENDING_SSG",
         )
         db.session.add(ev)
         db.session.commit()
-        flash(f"Proposal “{ev.title}” submitted for SSG review.", "success")
+        flash(f"\u201c{ev.title}\u201d submitted for SSG review.", "success")
     except (KeyError, ValueError) as exc:
-        flash(f"Invalid form submission: {exc}", "error")
+        flash(f"Invalid form: {exc}", "error")
     return redirect(url_for("events.list_events"))
 
 
-@bp.route("/<int:event_id>/scanner")
+@bp.route("/<int:eid>")
 @login_required
-def scanner(event_id):
-    ev = db.session.get(Event, event_id) or abort(404)
+def details(eid):
+    ev = db.session.get(Event, eid) or abort(404)
+    return render_template("event_details.html", event=ev)
+
+
+@bp.route("/<int:eid>/attendance")
+@login_required
+def attendance(eid):
+    ev = db.session.get(Event, eid) or abort(404)
     if ev.status != "APPROVED":
-        flash("Only approved events can accept attendance.", "warning")
+        flash("Only approved events accept attendance.", "warning")
         return redirect(url_for("events.list_events"))
-    return render_template("scanner.html", event=ev,
-                           logs=ev.attendance_logs)
+    return render_template("attendance.html", event=ev)
+
+
+@bp.route("/<int:eid>/scanner")
+@login_required
+def scanner(eid):
+    ev = db.session.get(Event, eid) or abort(404)
+    if ev.status != "APPROVED":
+        flash("Only approved events accept attendance.", "warning")
+        return redirect(url_for("events.list_events"))
+    return render_template("scanner.html", event=ev, logs=ev.attendance_logs)
