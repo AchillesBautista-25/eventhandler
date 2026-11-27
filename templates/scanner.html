@@ -1,135 +1,154 @@
 {% extends "base.html" %}
-{% block title %}Scanner · {{ event.title }}{% endblock %}
-
+{% block title %}Scanner · {{ event.title }} · EVENTHANDLER{% endblock %}
 {% block content %}
-<div class="flex items-center gap-3">
-  <a href="{{ url_for('events.list_events') }}" class="p-2 rounded-lg hover:bg-slate-100">
-    <i data-lucide="arrow-left" class="w-5 h-5"></i>
-  </a>
-  <div>
-    <h1 class="text-xl lg:text-2xl font-extrabold text-slate-900">Live Attendance Scanner</h1>
-    <p class="text-sm text-slate-500">{{ event.title }} · {{ event.venue }}</p>
-  </div>
-</div>
 
-<div class="mt-5 grid lg:grid-cols-2 gap-5">
-
-  <!-- ============ SCANNER ============ -->
-  <div class="bg-white rounded-2xl border border-slate-200 p-5">
-    <div class="flex items-center gap-2 mb-3">
-      <i data-lucide="scan-line" class="w-5 h-5 text-royal-600"></i>
-      <h2 class="font-bold text-slate-900">Scan Student QR</h2>
-    </div>
-
-    <div id="qr-reader"
-         data-event-id="{{ event.id }}"
-         class="rounded-xl overflow-hidden border border-slate-200 aspect-square bg-slate-50"></div>
-
-    <button id="startScan"
-            class="mt-3 w-full py-2.5 rounded-xl bg-royal-500 hover:bg-royal-600 text-white text-sm font-semibold">
-      Start Camera
-    </button>
-
-    <div class="my-5 flex items-center gap-3 text-xs text-slate-400">
-      <div class="flex-1 h-px bg-slate-200"></div>OR MANUAL<div class="flex-1 h-px bg-slate-200"></div>
-    </div>
-
-    <form id="manualForm" class="flex gap-2">
-      <input id="manualId" placeholder="Enter Student ID (e.g. 2024-0001)"
-             autocomplete="off"
-             class="flex-1 rounded-xl border border-slate-300 px-4 py-2.5 text-sm focus:ring-2 focus:ring-royal-500 outline-none">
-      <button class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold">
-        Check In
-      </button>
-    </form>
-
-    <div id="resultBox" class="mt-4 hidden rounded-xl p-4 text-sm"></div>
-  </div>
-
-  <!-- ============ LIVE LOG ============ -->
-  <div class="bg-white rounded-2xl border border-slate-200 p-5">
-    <div class="flex items-center justify-between mb-3">
-      <h2 class="font-bold text-slate-900">Check-in Log</h2>
-      <span id="logCount" class="text-xs text-slate-500">{{ logs|length }} total</span>
-    </div>
-    <ul id="logList" class="space-y-2 max-h-[560px] overflow-auto pr-1">
-      {% for l in logs|sort(attribute='time_in', reverse=true) %}
-        <li class="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50">
-          <div class="flex items-center gap-3 min-w-0">
-            <div class="w-9 h-9 rounded-full bg-royal-100 text-royal-700 grid place-items-center text-xs font-bold shrink-0">
-              {{ l.student.initials }}
-            </div>
-            <div class="min-w-0">
-              <p class="text-sm font-semibold text-slate-800 truncate">{{ l.student.full_name }}</p>
-              <p class="text-xs text-slate-500">{{ l.student.school_id }}</p>
-            </div>
-          </div>
-          <div class="text-right shrink-0">
-            <p class="text-xs font-semibold {{ 'text-rose-600' if l.status == 'LATE' else 'text-emerald-600' }}">
-              {{ l.status }}
-            </p>
-            <p class="text-xs text-slate-400">{{ l.time_in.strftime('%I:%M %p') }}</p>
-          </div>
-        </li>
-      {% endfor %}
-    </ul>
-  </div>
-</div>
-{% endblock %}
-
-{% block scripts %}
-<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-<script src="{{ url_for('static', filename='js/scanner.js') }}"></script>
-{% endblock %}{% extends "base.html" %}
-{% block title %}Scanner{% endblock %}
-{% block content %}
 <header class="app-header">
-  <div class="hdr-row">
-    <div>
-      <p class="eyebrow">Live attendance</p>
-      <h1 class="h-title">{{ event.title }}</h1>
-      <p class="h-sub">{{ event.venue }} · {{ event.event_date.strftime('%d %b') if event.event_date }}</p>
+  <div class="header-row">
+    <div style="display:flex;align-items:center;gap:10px;min-width:0">
+      <a href="{{ url_for('events.details', eid=event.id) }}"
+         class="icon-btn" aria-label="Back to event details">
+        <i data-lucide="chevron-left" class="icon"></i>
+      </a>
+      <div style="min-width:0">
+        <p class="header-title" style="font-size:15px">Live Scanner</p>
+        <p class="header-sub">
+          {{ event.title[:26] }}{% if event.title|length > 26 %}…{% endif %}
+        </p>
+      </div>
     </div>
-    <a href="{{ url_for('events.list_events') }}" class="icon-btn">
-      <i data-lucide="arrow-left" style="width:18px;height:18px"></i>
+    <a href="{{ url_for('auth.logout') }}" class="icon-btn" title="Sign out">
+      <i data-lucide="log-out" class="icon"></i>
     </a>
   </div>
 </header>
 
-<div class="content">
-  <div class="card">
-    <div id="qr-reader" data-event-id="{{ event.id }}"
-         style="border-radius:12px;overflow:hidden;background:#f7f8fc;aspect-ratio:1/1"></div>
-    <button id="startScan" class="btn btn-primary btn-block" style="margin-top:12px">Start Camera</button>
-  </div>
+<main class="app-main">
 
-  <div class="card">
-    <div class="card-title"><h2>Manual entry</h2></div>
-    <form id="manualForm" style="display:flex;gap:8px">
-      <input id="manualId" placeholder="Student ID (e.g. 2024-0001)"
-             style="flex:1;height:40px;padding:0 12px;border:1px solid var(--line);
-                    border-radius:11px;font-family:inherit;font-size:13px;outline:none">
-      <button class="btn btn-primary btn-sm">Check In</button>
-    </form>
-    <div id="resultBox" style="margin-top:12px;display:none;padding:12px;border-radius:12px;font-size:12px"></div>
-  </div>
-
-  <div class="card">
-    <div class="card-title"><h2>Check-in log</h2><span class="badge is-info">{{ logs|length }} total</span></div>
-    <div class="rows" id="logList">
-      {% for l in logs|sort(attribute='time_in', reverse=true) %}
-      <div class="row" style="cursor:default">
-        <span class="icon-box lg tint-brand" style="font-weight:700;font-size:11px">{{ l.student.initials }}</span>
-        <span class="row-main">
-          <span class="row-t">{{ l.student.full_name }}</span>
-          <span class="row-s">{{ l.student.school_id }}</span>
-        </span>
-        <span class="badge {% if l.status == 'LATE' %}is-bad{% else %}is-ok{% endif %}">{{ l.status }}</span>
+  <!-- Event context -->
+  <div class="card card-pad" style="margin-bottom:14px">
+    <div style="display:flex;justify-content:space-between;align-items:center;
+                gap:10px">
+      <div style="min-width:0;flex:1">
+        <p class="row-title" style="font-size:13.5px">{{ event.title }}</p>
+        <p class="row-sub" style="margin-top:3px;display:inline-flex;
+           align-items:center;gap:5px">
+          <i data-lucide="map-pin" style="width:12px;height:12px"></i>
+          {{ event.venue or 'Venue TBA' }}
+          {% if event.event_date %}
+            · {{ event.event_date.strftime('%b %d, %Y') }}
+          {% endif %}
+        </p>
       </div>
-      {% endfor %}
+      <span class="badge approved" style="flex:0 0 auto">
+        <span class="dot"></span>Live
+      </span>
     </div>
   </div>
-</div>
+
+  <!-- Scanner card -->
+  <div class="section-head">
+    <h2 class="section-title">Scan Student QR</h2>
+    <span class="row-sub">Camera + manual</span>
+  </div>
+
+  <div class="card card-pad" style="margin-bottom:14px">
+
+    <div id="qr-reader"
+         data-event-id="{{ event.id }}"
+         style="border-radius:12px;overflow:hidden;background:#F7F9FC;
+                border:1px solid var(--line2);aspect-ratio:1/1;
+                display:grid;place-items:center;color:var(--muted)">
+      <div style="text-align:center;padding:20px">
+        <i data-lucide="scan-line" style="width:40px;height:40px;
+           display:block;margin:0 auto 10px;opacity:.5"></i>
+        <p style="font-size:11.5px;font-weight:600">
+          Tap <b style="color:var(--navy)">Start Camera</b> to begin scanning
+        </p>
+      </div>
+    </div>
+
+    <button id="startScan" type="button"
+            class="btn btn-primary btn-block" style="margin-top:12px">
+      <i data-lucide="camera"></i> Start Camera
+    </button>
+
+    <div style="display:flex;align-items:center;gap:10px;margin:16px 0">
+      <span style="flex:1;height:1px;background:var(--line2)"></span>
+      <span style="font-size:10px;font-weight:800;color:var(--muted);
+                   letter-spacing:.08em">OR MANUAL</span>
+      <span style="flex:1;height:1px;background:var(--line2)"></span>
+    </div>
+
+    <form id="manualForm" style="display:flex;gap:8px">
+      <input id="manualId" name="student_id" class="input"
+             placeholder="Student ID (e.g. 2024-0001)"
+             autocomplete="off" autocapitalize="characters">
+      <button type="submit" class="btn btn-primary btn-sm"
+              style="flex:0 0 auto">
+        Check In
+      </button>
+    </form>
+
+    <div id="resultBox"
+         style="display:none;margin-top:12px;padding:12px;
+                border-radius:12px;font-size:12px;font-weight:600;
+                line-height:1.4"></div>
+  </div>
+
+  <!-- Check-in log -->
+  <div class="section-head">
+    <h2 class="section-title">Check-in Log</h2>
+    <span id="logCount" class="row-sub">{{ logs|length }} total</span>
+  </div>
+
+  <div id="logList" class="card card-pad" style="margin-bottom:14px">
+    {% if not logs %}
+      <div style="text-align:center;padding:22px 12px">
+        <i data-lucide="users" style="width:32px;height:32px;
+           color:#B6C0CE;display:block;margin:0 auto 8px"></i>
+        <p class="row-sub">No check-ins yet.</p>
+      </div>
+    {% else %}
+      {% for l in logs|sort(attribute='time_in', reverse=true) %}
+      <div class="list-row">
+        <div class="avatar sm">
+          {{ l.student.initials if l.student else '?' }}
+        </div>
+        <div style="flex:1;min-width:0">
+          <p class="row-title" style="font-size:12.5px">
+            {{ l.student.full_name if l.student else 'Unknown' }}
+          </p>
+          <p class="row-sub">
+            {{ l.student.school_id if l.student else '—' }}
+          </p>
+        </div>
+        <div style="text-align:right;flex:0 0 auto">
+          <p style="font-size:10.5px;color:var(--muted);font-weight:600">
+            {{ l.time_in.strftime('%I:%M %p').lstrip('0') if l.time_in else '—' }}
+          </p>
+          <span class="badge {% if l.status == 'LATE' %}pending{% else %}approved{% endif %}"
+                style="margin-top:3px">
+            {{ l.status|title }}
+          </span>
+        </div>
+      </div>
+      {% endfor %}
+    {% endif %}
+  </div>
+
+  <!-- Actions -->
+  <div style="display:flex;gap:8px;margin-top:4px">
+    <a href="{{ url_for('events.details', eid=event.id) }}"
+       class="btn btn-outline" style="flex:1">
+      <i data-lucide="chevron-left"></i> Event
+    </a>
+    <a href="{{ url_for('events.attendance', eid=event.id) }}"
+       class="btn btn-primary" style="flex:1">
+      <i data-lucide="clipboard-check"></i> Attendance
+    </a>
+  </div>
+
+</main>
 {% endblock %}
 
 {% block scripts %}

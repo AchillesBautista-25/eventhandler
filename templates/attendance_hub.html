@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Attendance · EVENTHANDLER{% endblock %}
+{% block content %}
+
+<header class="app-header">
+  <div class="header-row">
+    <div>
+      <p class="header-title">Attendance</p>
+      <p class="header-sub">{{ events|length }} approved event{{ 's' if events|length != 1 else '' }}</p>
+    </div>
+    <a href="{{ url_for('auth.logout') }}" class="icon-btn" title="Sign out">
+      <i data-lucide="log-out" class="icon"></i>
+    </a>
+  </div>
+</header>
+
+<main class="app-main">
+
+  {% if not events %}
+    <div class="card card-pad" style="text-align:center;padding:36px 16px">
+      <i data-lucide="users" style="width:40px;height:40px;color:#B6C0CE;
+         margin:0 auto 10px"></i>
+      <p class="row-title" style="font-size:14px">No approved events</p>
+      <p class="row-sub">
+        Attendance becomes available once SAS approves an event.
+      </p>
+    </div>
+  {% else %}
+    {% for ev in events %}
+      {% if ev.event_date and ev.event_date < today %}
+        {% set bg, fg = '#E7F6EF', '#12805C' %}
+      {% elif ev.event_date == today %}
+        {% set bg, fg = '#FFF4E0', '#B26A00' %}
+      {% else %}
+        {% set bg, fg = '#EBF0F8', '#142B50' %}
+      {% endif %}
+      <a href="{{ url_for('events.attendance', eid=ev.id) }}"
+         class="card card-pad"
+         style="display:flex;align-items:center;gap:12px;
+                margin-bottom:10px;text-decoration:none;color:inherit">
+        <div class="avatar sm" style="background:{{ bg }};color:{{ fg }}">
+          <i data-lucide="calendar-check" style="width:16px;height:16px"></i>
+        </div>
+        <div style="flex:1;min-width:0">
+          <p class="row-title">{{ ev.title }}</p>
+          <p class="row-sub">
+            {{ ev.event_date.strftime('%b %d, %Y') if ev.event_date }} ·
+            {{ ev.attendance_logs|length }} checked in
+          </p>
+        </div>
+        <i data-lucide="chevron-right" class="chev"></i>
+      </a>
+    {% endfor %}
+  {% endif %}
+
+</main>
+{% endblock %}

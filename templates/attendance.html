@@ -1,185 +1,194 @@
 {% extends "base.html" %}
-{% block title %}Attendance{% endblock %}
+{% block title %}Attendance · {{ event.title }}{% endblock %}
 {% block content %}
-<header class="app-header light">
-  <a href="{{ url_for('events.details', eid=event.id) }}" class="icon-btn light" aria-label="Back" style="width:34px;height:34px;border-radius:10px;">
-    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
-  </a>
-  <div style="flex:1;min-width:0;">
-    <p class="header-title">Attendance</p>
-    <p class="header-sub">{{ event.title }}</p>
+
+<header class="app-header">
+  <div class="header-row">
+    <div style="display:flex;align-items:center;gap:10px;min-width:0">
+      <a href="{{ url_for('events.details', eid=event.id) }}" class="icon-btn"
+         aria-label="Back to event details">
+        <i data-lucide="chevron-left" class="icon"></i>
+      </a>
+      <div style="min-width:0">
+        <p class="header-title" style="font-size:15px">Event Attendance</p>
+        <p class="header-sub">
+          {{ event.title[:28] }}{% if event.title|length > 28 %}…{% endif %}
+        </p>
+      </div>
+    </div>
+    <a href="{{ url_for('auth.logout') }}" class="icon-btn" title="Sign out">
+      <i data-lucide="log-out" class="icon"></i>
+    </a>
   </div>
-  <a href="{{ url_for('events.scanner', eid=event.id) }}" class="icon-btn light" aria-label="Scan QR">
-    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M4 12h16"/></svg>
-  </a>
 </header>
 
-<main class="app-main" style="padding-top:12px;">
-  <!-- event being tracked -->
-  <div class="card card-pad" style="display:flex;align-items:center;gap:11px;padding:12px;margin-bottom:10px;">
-    <div style="width:38px;height:38px;border-radius:11px;display:grid;place-items:center;flex:0 0 auto;background:#EAF0FF;color:#1D4ED8;">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="16" rx="3"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/><path d="m9 15 1.8 1.8L15 13"/></svg>
+<main class="app-main">
+
+  <!-- Event summary card -->
+  <div class="card card-pad" style="margin-bottom:14px">
+    <div style="display:flex;justify-content:space-between;align-items:center;
+                gap:10px;margin-bottom:10px">
+      <span class="badge approved"><span class="dot"></span>Approved</span>
+      <span style="font-size:10.5px;font-weight:700;color:var(--muted)">
+        {{ event.event_date.strftime('%b %d, %Y') if event.event_date }}
+      </span>
     </div>
-    <div style="flex:1;min-width:0;">
-      <p style="font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);">Now checking in</p>
-      <p style="font-size:13px;font-weight:700;margin-top:2px;letter-spacing:-.01em;">{{ event.title }}</p>
-      <p style="font-size:10.5px;color:var(--muted);margin-top:2px;">
-        {{ event.event_date.strftime('%b %d') }} · {{ event.start_time.strftime('%H:%M') }} – {{ event.end_time.strftime('%H:%M') }} · {{ event.venue }}
+    <p class="row-title" style="font-size:14px">{{ event.title }}</p>
+    <p class="row-sub" style="margin-top:4px;display:inline-flex;
+       align-items:center;gap:5px">
+      <i data-lucide="map-pin" style="width:12px;height:12px"></i>
+      {{ event.venue or 'Venue TBA' }}
+    </p>
+  </div>
+
+  <!-- Summary / ring -->
+  <div class="section-head">
+    <h2 class="section-title">Attendance Summary</h2>
+    <span class="row-sub">{{ total }} record{{ 's' if total != 1 else '' }}</span>
+  </div>
+
+  <div class="card card-pad" style="margin-bottom:14px">
+    <div style="display:flex;align-items:center;gap:14px">
+      <div style="position:relative;width:84px;height:84px;flex:0 0 auto">
+        <svg viewBox="0 0 80 80" style="width:100%;height:100%">
+          <circle cx="40" cy="40" r="32" fill="none"
+                  stroke="#EDF1F8" stroke-width="9"/>
+          <circle cx="40" cy="40" r="32" fill="none"
+                  stroke="#12805C" stroke-width="9" stroke-linecap="round"
+                  stroke-dasharray="{{ (rate / 100 * 201)|round|int }} 201"/>
+        </svg>
+        <span style="position:absolute;inset:0;display:grid;place-items:center;
+                     font-size:15px;font-weight:800;color:var(--navy)">
+          {{ rate }}%
+        </span>
+      </div>
+      <div style="flex:1;min-width:0">
+        <p style="font-size:12.5px;font-weight:750">Present rate</p>
+        <p class="row-sub" style="margin-top:3px;line-height:1.5">
+          {{ present }} of {{ total }} checked-in student{{ 's' if total != 1 else '' }}
+          marked PRESENT.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tiles -->
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;
+              margin-bottom:14px">
+    <div class="card card-pad" style="padding:10px 8px;text-align:center">
+      <p style="font-size:18px;font-weight:800;color:var(--navy);line-height:1.05">
+        {{ total }}
       </p>
+      <p style="font-size:9px;font-weight:700;color:var(--muted);
+                letter-spacing:.05em;margin-top:4px">CHECKED IN</p>
     </div>
-    <span class="badge ongoing"><span class="dot"></span>Live</span>
-  </div>
-
-  <!-- live stats -->
-  <div class="card-navy" style="padding:15px;margin-bottom:14px;">
-    <div style="position:relative;display:flex;align-items:flex-start;justify-content:space-between;gap:10px;">
-      <div>
-        <p style="font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:rgba(255,255,255,.6);">Turnout so far</p>
-        <p style="margin-top:3px;font-size:27px;font-weight:800;letter-spacing:-.03em;line-height:1;">
-          <span id="ratePct">{{ event.attendance_pct }}</span><span style="font-size:14px;font-weight:600;opacity:.65;">%</span>
-        </p>
-        <p style="font-size:11px;color:rgba(255,255,255,.66);margin-top:4px;">
-          <span id="checkedCount">{{ event.attendance_logs|length }}</span> members checked in
-        </p>
-      </div>
+    <div class="card card-pad" style="padding:10px 8px;text-align:center">
+      <p style="font-size:18px;font-weight:800;color:var(--ok);line-height:1.05">
+        {{ present }}
+      </p>
+      <p style="font-size:9px;font-weight:700;color:var(--muted);
+                letter-spacing:.05em;margin-top:4px">PRESENT</p>
     </div>
-    <div class="progress" style="margin-top:13px;height:8px;background:rgba(255,255,255,.18);">
-      <span id="rateBar" style="width:{{ event.attendance_pct }}%;background:linear-gradient(90deg,#E5AD32,#F3C96A);"></span>
-    </div>
-    <div style="position:relative;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px;">
-      <div style="background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.13);border-radius:11px;padding:8px 9px;">
-        <p style="font-size:9.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:rgba(255,255,255,.58);">Present</p>
-        <p style="font-size:16px;font-weight:800;letter-spacing:-.02em;margin-top:2px;" id="presentN">
-          {{ event.attendance_logs|selectattr('status','equalto','PRESENT')|list|length }}
-        </p>
-      </div>
-      <div style="background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.13);border-radius:11px;padding:8px 9px;">
-        <p style="font-size:9.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:rgba(255,255,255,.58);">Late</p>
-        <p style="font-size:16px;font-weight:800;letter-spacing:-.02em;margin-top:2px;" id="lateN">
-          {{ event.attendance_logs|selectattr('status','equalto','LATE')|list|length }}
-        </p>
-      </div>
-      <div style="background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.13);border-radius:11px;padding:8px 9px;">
-        <p style="font-size:9.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:rgba(255,255,255,.58);">Absent</p>
-        <p style="font-size:16px;font-weight:800;letter-spacing:-.02em;margin-top:2px;" id="absentN">0</p>
-      </div>
+    <div class="card card-pad" style="padding:10px 8px;text-align:center">
+      <p style="font-size:18px;font-weight:800;color:var(--pend);line-height:1.05">
+        {{ late }}
+      </p>
+      <p style="font-size:9px;font-weight:700;color:var(--muted);
+                letter-spacing:.05em;margin-top:4px">LATE</p>
     </div>
   </div>
 
-  <!-- quick actions -->
-  <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:16px;">
-    <a href="{{ url_for('events.scanner', eid=event.id) }}" style="display:flex;align-items:center;justify-content:center;gap:7px;height:42px;border-radius:11px;font-family:inherit;font-size:12.5px;font-weight:650;text-decoration:none;background:var(--navy);color:#fff;">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M4 12h16"/></svg>
-      Scan QR
-    </a>
-    <button type="button" onclick="document.getElementById('manualId').focus()" style="display:flex;align-items:center;justify-content:center;gap:7px;height:42px;border-radius:11px;font-family:inherit;font-size:12.5px;font-weight:650;border:1px solid #D0D7E2;background:#fff;color:var(--navy);cursor:pointer;">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
-      Add manual
-    </button>
+  <!-- Breakdown bars -->
+  <div class="card card-pad" style="margin-bottom:14px">
+    <p class="row-title" style="font-size:12.5px;margin-bottom:10px">
+      Check-in breakdown
+    </p>
+
+    {% set present_pct = (present / total * 100)|round|int if total else 0 %}
+    {% set late_pct    = (late    / total * 100)|round|int if total else 0 %}
+
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:9px">
+      <span style="font-size:11px;font-weight:600;color:var(--muted);width:56px">
+        Present
+      </span>
+      <div class="progress" style="flex:1">
+        <span style="width:{{ present_pct }}%;background:var(--ok)"></span>
+      </div>
+      <span style="font-size:11.5px;font-weight:700;color:var(--navy);
+                   width:32px;text-align:right">{{ present }}</span>
+    </div>
+
+    <div style="display:flex;align-items:center;gap:10px">
+      <span style="font-size:11px;font-weight:600;color:var(--muted);width:56px">
+        Late
+      </span>
+      <div class="progress" style="flex:1">
+        <span style="width:{{ late_pct }}%;background:var(--gold)"></span>
+      </div>
+      <span style="font-size:11.5px;font-weight:700;color:var(--navy);
+                   width:32px;text-align:right">{{ late }}</span>
+    </div>
   </div>
 
-  <!-- search + manual entry -->
-  <div style="position:relative;margin-bottom:9px;">
-    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#98A2B3" stroke-width="2" stroke-linecap="round" style="position:absolute;left:12px;top:50%;transform:translateY(-50%);"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
-    <input class="input" id="memberSearch" placeholder="Search name or student ID" style="padding-left:38px;height:42px;font-size:13px;" oninput="applyFilters()">
+  <!-- Records -->
+  <div class="section-head">
+    <h2 class="section-title">Attendance Records</h2>
+    <span class="row-sub">{{ total }} total</span>
   </div>
 
-  <form id="manualForm" style="display:flex;gap:8px;margin-bottom:12px;">
-    <input class="input" id="manualId" placeholder="Enter Student ID to check in" style="flex:1;height:42px;font-size:13px;">
-    <button class="btn btn-primary btn-sm" type="submit" style="height:42px;padding:0 16px;">Check In</button>
-  </form>
-  <div id="resultBox" style="margin-bottom:12px;display:none;padding:12px;border-radius:12px;font-size:12px;"></div>
-
-  <!-- filter chips -->
-  <div style="display:flex;gap:8px;overflow-x:auto;margin-bottom:12px;" class="no-sb">
-    <button class="chip active" data-filter="all" onclick="setChip(this)" style="flex:0 0 auto;height:32px;padding:0 12px;border-radius:999px;background:var(--navy);border:1px solid var(--navy);color:#fff;font-size:12px;font-weight:650;font-family:inherit;cursor:pointer;">All</button>
-    <button class="chip" data-filter="PRESENT" onclick="setChip(this)" style="flex:0 0 auto;height:32px;padding:0 12px;border-radius:999px;background:#fff;border:1px solid var(--line);color:var(--navy);font-size:12px;font-weight:650;font-family:inherit;cursor:pointer;">Present</button>
-    <button class="chip" data-filter="LATE" onclick="setChip(this)" style="flex:0 0 auto;height:32px;padding:0 12px;border-radius:999px;background:#fff;border:1px solid var(--line);color:var(--navy);font-size:12px;font-weight:650;font-family:inherit;cursor:pointer;">Late</button>
-  </div>
-
-  <!-- member list -->
-  <div class="card card-pad" style="padding:4px 14px;">
-    <div id="logList">
-      {% for l in event.attendance_logs|sort(attribute='time_in', reverse=true) %}
-      <div class="att-row" data-name="{{ l.student.full_name|lower }} {{ l.student.school_id|lower }}" data-state="{{ l.status }}" style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line2);">
-        <div class="avatar sm">{{ l.student.initials }}</div>
-        <div style="flex:1;min-width:0;">
-          <p style="font-size:12.5px;font-weight:650;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{{ l.student.full_name }}</p>
-          <p style="font-size:10.5px;color:var(--muted);margin-top:2px;">{{ l.student.school_id }} · {{ l.time_in.strftime('%I:%M %p') }}</p>
+  {% if not logs %}
+    <div class="card card-pad" style="text-align:center;padding:36px 16px">
+      <i data-lucide="users" style="width:36px;height:36px;color:#B6C0CE;
+         margin:0 auto 10px"></i>
+      <p class="row-title" style="font-size:13.5px">No check-ins yet</p>
+      <p class="row-sub" style="margin-bottom:12px">
+        Scan QR codes or log manually to add attendees.
+      </p>
+      <a href="{{ url_for('events.scanner', eid=event.id) }}"
+         class="btn btn-primary btn-sm">
+        <i data-lucide="qr-code"></i> Open Scanner
+      </a>
+    </div>
+  {% else %}
+    <div class="card card-pad">
+      {% for log in logs %}
+      <div class="list-row">
+        <div class="avatar sm">
+          {{ log.student.initials if log.student else '?' }}
         </div>
-        <span class="badge {% if l.status == 'LATE' %}pending{% else %}approved{% endif %}" style="min-width:64px;justify-content:center;font-size:10px;">{{ l.status }}</span>
+        <div style="flex:1;min-width:0">
+          <p class="row-title">
+            {{ log.student.full_name if log.student else 'Unknown' }}
+          </p>
+          <p class="row-sub">
+            {{ log.student.school_id if log.student else '—' }}
+          </p>
+        </div>
+        <div style="text-align:right;flex:0 0 auto">
+          <p style="font-size:10.5px;color:var(--muted);font-weight:600">
+            {{ log.time_in.strftime('%I:%M %p').lstrip('0') if log.time_in else '—' }}
+          </p>
+          <span class="badge {% if log.status == 'PRESENT' %}approved{% elif log.status == 'LATE' %}pending{% else %}neutral{% endif %}"
+                style="margin-top:3px">
+            {{ log.status|title }}
+          </span>
+        </div>
       </div>
-      {% else %}
-      <p style="text-align:center;font-size:12px;color:var(--muted);padding:24px 0;">No check-ins yet.</p>
       {% endfor %}
     </div>
-    <p id="emptyNote" style="display:none;text-align:center;font-size:12px;color:var(--muted);padding:18px 0;">No members match this filter.</p>
+  {% endif %}
+
+  <!-- Actions -->
+  <div style="display:flex;gap:8px;margin-top:16px">
+    <a href="{{ url_for('events.details', eid=event.id) }}"
+       class="btn btn-outline" style="flex:1">
+      <i data-lucide="chevron-left"></i> Event
+    </a>
+    <a href="{{ url_for('events.scanner', eid=event.id) }}"
+       class="btn btn-primary" style="flex:1">
+      <i data-lucide="qr-code"></i> Scanner
+    </a>
   </div>
+
 </main>
-
-{% include "_tabbar.html" %}
-{% endblock %}
-
-{% block scripts %}
-<script>
-  window.EVENT_ID = {{ event.id }};
-  var activeFilter = 'all';
-
-  function setChip(el){
-    document.querySelectorAll('.chip').forEach(c => {
-      c.classList.remove('active');
-      c.style.background = '#fff';
-      c.style.borderColor = 'var(--line)';
-      c.style.color = 'var(--navy)';
-    });
-    el.classList.add('active');
-    el.style.background = 'var(--navy)';
-    el.style.borderColor = 'var(--navy)';
-    el.style.color = '#fff';
-    activeFilter = el.dataset.filter;
-    applyFilters();
-  }
-
-  function applyFilters(){
-    var q = document.getElementById('memberSearch').value.toLowerCase().trim();
-    var visible = 0;
-    document.querySelectorAll('.att-row').forEach(function(row){
-      var matchState = activeFilter === 'all' || row.dataset.state === activeFilter;
-      var matchText = !q || row.dataset.name.indexOf(q) > -1;
-      var show = matchState && matchText;
-      row.style.display = show ? 'flex' : 'none';
-      if(show) visible++;
-    });
-    document.getElementById('emptyNote').style.display = visible ? 'none' : 'block';
-  }
-
-  function showResult(ok, msg){
-    var box = document.getElementById('resultBox');
-    box.style.display = 'block';
-    box.style.background = ok ? 'var(--ok-bg)' : 'var(--rej-bg)';
-    box.style.color = ok ? 'var(--ok)' : 'var(--rej)';
-    box.textContent = msg;
-  }
-
-  document.getElementById('manualForm').addEventListener('submit', async function(e){
-    e.preventDefault();
-    var sid = document.getElementById('manualId').value.trim();
-    if(!sid) return;
-    try {
-      var res = await fetch('/attendance/checkin', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ event_id: window.EVENT_ID, school_id: sid })
-      });
-      var data = await res.json();
-      showResult(data.ok, (data.ok ? '✅ ' : '⚠️ ') + data.message);
-      if(data.ok){
-        document.getElementById('manualId').value = '';
-        setTimeout(() => location.reload(), 800);
-      }
-    } catch(err) {
-      showResult(false, 'Network error.');
-    }
-  });
-</script>
 {% endblock %}

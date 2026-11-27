@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+{% block title %}Event Management · EVENTHANDLER{% endblock %}
+{% block content %}
+
+<header class="app-header">
+  <div class="header-row">
+    <div>
+      <p class="header-title">Event Management</p>
+      <p class="header-sub">{{ events|length }} approved event{{ 's' if events|length != 1 else '' }}</p>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center">
+      <a href="{{ url_for('events.create_proposal_form') }}"
+         class="icon-btn" title="New proposal" aria-label="New proposal">
+        <i data-lucide="plus" class="icon"></i>
+      </a>
+      <a href="{{ url_for('auth.logout') }}"
+         class="icon-btn" title="Sign out" aria-label="Sign out">
+        <i data-lucide="log-out" class="icon"></i>
+      </a>
+    </div>
+  </div>
+</header>
+
+<main class="app-main">
+
+  <!-- Summary tiles -->
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px">
+    <div class="card card-pad" style="padding:12px 8px;text-align:center">
+      <p style="font-size:20px;font-weight:800;color:var(--navy);line-height:1.05">
+        {{ ssg_upcoming }}
+      </p>
+      <p style="font-size:9px;font-weight:700;color:var(--muted);letter-spacing:.06em;margin-top:5px">
+        UPCOMING
+      </p>
+    </div>
+    <div class="card card-pad" style="padding:12px 8px;text-align:center">
+      <p style="font-size:20px;font-weight:800;color:var(--navy);line-height:1.05">
+        {{ ssg_ongoing }}
+      </p>
+      <p style="font-size:9px;font-weight:700;color:var(--muted);letter-spacing:.06em;margin-top:5px">
+        ONGOING
+      </p>
+    </div>
+    <div class="card card-pad" style="padding:12px 8px;text-align:center">
+      <p style="font-size:20px;font-weight:800;color:var(--ok);line-height:1.05">
+        {{ ssg_completed }}
+      </p>
+      <p style="font-size:9px;font-weight:700;color:var(--muted);letter-spacing:.06em;margin-top:5px">
+        COMPLETED
+      </p>
+    </div>
+  </div>
+
+  <!-- Filter seg -->
+  {% set active_filter = request.args.get('filter', 'all') %}
+  <div style="display:flex;gap:6px;margin-bottom:12px">
+    <a href="{{ url_for('events.list_events') }}"
+       class="btn btn-xs {% if active_filter == 'all' %}btn-primary{% else %}btn-ghost{% endif %}">
+      All
+    </a>
+    <a href="{{ url_for('events.list_events', filter='upcoming') }}"
+       class="btn btn-xs {% if active_filter == 'upcoming' %}btn-primary{% else %}btn-ghost{% endif %}">
+      Upcoming
+    </a>
+    <a href="{{ url_for('events.list_events', filter='ongoing') }}"
+       class="btn btn-xs {% if active_filter == 'ongoing' %}btn-primary{% else %}btn-ghost{% endif %}">
+      Ongoing
+    </a>
+    <a href="{{ url_for('events.list_events', filter='completed') }}"
+       class="btn btn-xs {% if active_filter == 'completed' %}btn-primary{% else %}btn-ghost{% endif %}">
+      Completed
+    </a>
+  </div>
+
+  {% if not events %}
+    <div class="card card-pad" style="text-align:center;padding:36px 16px">
+      <i data-lucide="calendar-x" style="width:40px;height:40px;color:#B6C0CE;margin:0 auto 10px"></i>
+      <p class="row-title" style="font-size:14px">No approved events yet</p>
+      <p class="row-sub" style="margin-bottom:14px">
+        Approved proposals appear here as events.
+      </p>
+      <a href="{{ url_for('events.create_proposal_form') }}" class="btn btn-primary btn-sm">
+        <i data-lucide="plus"></i> Create Proposal
+      </a>
+    </div>
+  {% else %}
+
+    {% for ev in events %}
+      {% if ev.event_date and ev.event_date > today %}
+        {% set bucket = 'upcoming' %}
+      {% elif ev.event_date == today %}
+        {% set bucket = 'ongoing' %}
+      {% else %}
+        {% set bucket = 'completed' %}
+      {% endif %}
+
+      <div class="card" style="overflow:hidden;margin-bottom:12px">
+
+        <!-- Cover -->
+        <div style="height:96px;background:linear-gradient(135deg,#1B3A6B,#142B50);position:relative">
+          <div class="scrim"></div>
+          <div style="position:absolute;left:12px;right:12px;bottom:10px;
+                      display:flex;justify-content:space-between;align-items:flex-end;gap:8px">
+            <span class="badge {% if bucket == 'completed' %}neutral{% elif bucket == 'ongoing' %}info{% else %}gold{% endif %}">
+              <span class="dot"></span>
+              {% if bucket == 'upcoming' %}Upcoming
+              {% elif bucket == 'ongoing' %}Ongoing
+              {% else %}Completed{% endif %}
+            </span>
+            <span style="font-size:10.5px;font-weight:700;color:rgba(255,255,255,.85)">
+              {{ ev.event_date.strftime('%b %d') if ev.event_date }}
+              {% if ev.start_time %} · {{ ev.start_time.strftime('%I:%M %p').lstrip('0') }}{% endif %}
+            </span>
+          </div>
+        </div>
+
+        <!-- Body -->
+        <div style="padding:12px 14px">
+          <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">
+            <p class="row-title" style="font-size:14px;flex:1;min-width:0">{{ ev.title }}</p>
+            <span class="badge approved" style="flex:0 0 auto">
+              <span class="dot"></span>Approved
+            </span>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:5px;margin-top:9px">
+            <p class="row-sub" style="display:inline-flex;align-items:center;gap:5px">
+              <i data-lucide="map-pin" style="width:12px;height:12px"></i>
+              {{ ev.venue or 'Venue TBA' }}
+            </p>
+            <p class="row-sub" style="display:inline-flex;align-items:center;gap:5px">
+              <i data-lucide="users" style="width:12px;height:12px"></i>
+              {{ ev.target_audience or 'All students' }}
+            </p>
+            <p class="row-sub" style="display:inline-flex;align-items:center;gap:5px">
+              <i data-lucide="user-check" style="width:12px;height:12px"></i>
+              {{ ev.organizer.organization_name or ev.organizer.full_name }}
+            </p>
+          </div>
+
+          {% if bucket == 'completed' and ev.attendance_logs %}
+            <div style="margin-top:10px;display:flex;align-items:center;gap:6px">
+              <i data-lucide="users" style="width:13px;height:13px;color:var(--muted)"></i>
+              <span style="font-size:11px;color:var(--muted);font-weight:600">
+                {{ ev.attendance_logs|length }} checked in
+              </span>
+            </div>
+          {% endif %}
+
+          <div class="divider"></div>
+
+          <div style="display:flex;gap:8px">
+            {% if bucket == 'completed' %}
+              <a href="{{ url_for('events.attendance', eid=ev.id) }}"
+                 class="btn btn-sm btn-ghost" style="flex:1">
+                <i data-lucide="users"></i> Attendance
+              </a>
+            {% endif %}
+            <a href="{{ url_for('events.details', eid=ev.id) }}"
+               class="btn btn-sm btn-outline" style="flex:1">
+              Details <i data-lucide="chevron-right"></i>
+            </a>
+          </div>
+        </div>
+      </div>
+    {% endfor %}
+
+  {% endif %}
+
+  <div class="card card-pad" style="background:var(--navy);border-color:var(--navy);
+       color:#fff;margin-top:16px">
+    <div style="display:flex;gap:10px;align-items:flex-start">
+      <i data-lucide="shield" style="width:18px;height:18px;color:var(--gold);
+         flex:0 0 auto;margin-top:1px"></i>
+      <div>
+        <p style="font-size:11.5px;font-weight:700">Only approved events appear here</p>
+        <p style="font-size:10.5px;color:rgba(255,255,255,.72);margin-top:3px;line-height:1.5">
+          Events are added after SAS approval. SSG cannot create events outside of an
+          approved proposal.
+        </p>
+      </div>
+    </div>
+  </div>
+
+</main>
+{% endblock %}

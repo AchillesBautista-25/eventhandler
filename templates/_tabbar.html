@@ -1,7 +1,22 @@
-{# templates/_tabbar.html — shared 5-tab bottom nav #}
+{# templates/_tabbar.html — role-aware bottom nav #}
 {% if current_user.is_authenticated %}
 {% set ep = request.endpoint or '' %}
-<nav class="bottom-nav">
+{% set role = current_user.role %}
+
+{# Visible tab count drives the grid — must match the branches below.
+   SSG: Home · Proposals · Events · Attendance · Profile           → 5
+   SAS: Home · Events · Approvals · Reports · Profile             → 5
+   CLUB: Home · Events · Reports · Profile                        → 4
+   (CLUB has no Approvals tab — see blueprints/approvals.py) #}
+{% if role == 'SSG' %}
+  {% set tab_count = 5 %}
+{% elif role == 'SAS' %}
+  {% set tab_count = 5 %}
+{% else %}
+  {% set tab_count = 4 %}
+{% endif %}
+
+<nav class="bottom-nav" style="grid-template-columns:repeat({{ tab_count }}, 1fr)">
 
   <a href="{{ url_for('dashboard.home') }}"
      class="nav-item {% if ep.startswith('dashboard.') %}active{% endif %}">
@@ -9,32 +24,66 @@
     <span>Home</span>
   </a>
 
-  <a href="{{ url_for('events.list_events') }}"
-     class="nav-item {% if ep.startswith('events.') %}active{% endif %}">
-    <span class="nav-ic"><i data-lucide="calendar-days"></i></span>
-    <span>Events</span>
-  </a>
+  {% if role == 'SSG' %}
+    {# ---------------- SSG: Proposals · Events · Attendance ---------------- #}
 
-  {# CONFIRM: change 'approvals.index' to whatever approvals.py exposes on '/' #}
-  <a href="{{ url_for('approvals.index') }}"
-     class="nav-item {% if ep.startswith('approvals.') %}active{% endif %}">
-    <span class="nav-ic">
-      <i data-lucide="check-circle-2"></i>
-      {% if pending_badge and pending_badge > 0 %}
-        <span class="nav-badge">{{ pending_badge if pending_badge < 100 else '99+' }}</span>
-      {% endif %}
-    </span>
-    <span>Approvals</span>
-  </a>
+    <a href="{{ url_for('events.proposals_list') }}"
+       class="nav-item {% if ep == 'events.proposals_list' or ep == 'events.create_proposal_form' or ep == 'events.create_event' %}active{% endif %}">
+      <span class="nav-ic"><i data-lucide="file-text"></i></span>
+      <span>Proposals</span>
+    </a>
 
-  {# CONFIRM: change 'reports.index' to whatever reports.py exposes on '/' #}
-  <a href="{{ url_for('reports.index') }}"
-     class="nav-item {% if ep.startswith('reports.') %}active{% endif %}">
-    <span class="nav-ic"><i data-lucide="bar-chart-3"></i></span>
-    <span>Reports</span>
-  </a>
+    <a href="{{ url_for('events.list_events') }}"
+       class="nav-item {% if ep in ('events.list_events', 'events.details') %}active{% endif %}">
+      <span class="nav-ic"><i data-lucide="calendar-days"></i></span>
+      <span>Events</span>
+    </a>
 
-  {# CONFIRM: change 'settings.index' to whatever settings.py exposes on '/' #}
+    <a href="{{ url_for('events.attendance_hub') }}"
+       class="nav-item {% if ep in ('events.attendance_hub', 'events.attendance', 'events.scanner') %}active{% endif %}">
+      <span class="nav-ic"><i data-lucide="users"></i></span>
+      <span>Attendance</span>
+    </a>
+
+  {% else %}
+    {# ---------------- CLUB / SAS: Events · [Approvals?] · Reports ---------------- #}
+
+    <a href="{{ url_for('events.list_events') }}"
+       class="nav-item {% if ep.startswith('events.') %}active{% endif %}">
+      <span class="nav-ic"><i data-lucide="calendar-days"></i></span>
+      <span>Events</span>
+    </a>
+
+    {#
+      Approvals — SAS only.
+        • Backend guard: @role_required(*APPROVALS_ROLES) in blueprints/approvals.py,
+          where APPROVALS_ROLES = ("SSG", "SAS").
+        • CLUB is not in that tuple → hide the tab (no guaranteed-403 link).
+        • SSG *is* in that tuple but already has its own branch above; SSG
+          reaches /approvals/ via the "Pending Proposals" stat card on the
+          dashboard, so we don't duplicate that flow in their tabbar.
+        • Only SAS needs the tab here.
+    #}
+    {% if role == 'SAS' %}
+    <a href="{{ url_for('approvals.index') }}"
+       class="nav-item {% if ep.startswith('approvals.') %}active{% endif %}">
+      <span class="nav-ic">
+        <i data-lucide="check-circle-2"></i>
+        {% if pending_badge and pending_badge > 0 %}
+          <span class="nav-badge">{{ pending_badge if pending_badge < 100 else '99+' }}</span>
+        {% endif %}
+      </span>
+      <span>Approvals</span>
+    </a>
+    {% endif %}
+
+    <a href="{{ url_for('reports.index') }}"
+       class="nav-item {% if ep.startswith('reports.') %}active{% endif %}">
+      <span class="nav-ic"><i data-lucide="bar-chart-3"></i></span>
+      <span>Reports</span>
+    </a>
+  {% endif %}
+
   <a href="{{ url_for('settings.index') }}"
      class="nav-item {% if ep.startswith('settings.') %}active{% endif %}">
     <span class="nav-ic"><i data-lucide="user-round"></i></span>

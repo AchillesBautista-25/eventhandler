@@ -1,106 +1,267 @@
 {% extends "base.html" %}
-{% block title %}{{ event.title }}{% endblock %}
+{% block title %}{{ event.title }} · EVENTHANDLER{% endblock %}
 {% block content %}
-<div style="position:relative;height:236px;flex:0 0 auto;background:linear-gradient(135deg,#3F6AA8,#142B50);">
-  <div style="position:absolute;inset:0;background:linear-gradient(to top,rgba(9,20,38,.95) 0%,rgba(9,20,38,.55) 45%,rgba(9,20,38,.32) 100%);"></div>
-  <div style="position:absolute;top:0;left:0;right:0;display:flex;align-items:center;justify-content:space-between;padding:12px 14px;padding-top:calc(12px + env(safe-area-inset-top));z-index:20;">
-    <a href="{{ url_for('events.list_events') }}" style="width:36px;height:36px;border-radius:11px;border:1px solid rgba(255,255,255,.22);background:rgba(15,30,55,.42);color:#fff;display:grid;place-items:center;text-decoration:none;">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+
+<header class="app-header">
+  <div class="header-row">
+    <div style="display:flex;align-items:center;gap:10px;min-width:0">
+      <a href="{{ url_for('events.list_events') }}" class="icon-btn"
+         title="Back to events" aria-label="Back">
+        <i data-lucide="chevron-left" class="icon"></i>
+      </a>
+      <div style="min-width:0">
+        <p class="header-title" style="font-size:15px">Event Details</p>
+        <p class="header-sub">EVT-{{ '%04d' % event.id }}</p>
+      </div>
+    </div>
+    <a href="{{ url_for('auth.logout') }}" class="icon-btn" title="Sign out">
+      <i data-lucide="log-out" class="icon"></i>
     </a>
-    {% if event.status == 'APPROVED' %}
-    <a href="{{ url_for('events.attendance', eid=event.id) }}" style="width:36px;height:36px;border-radius:11px;border:1px solid rgba(255,255,255,.22);background:rgba(15,30,55,.42);color:#fff;display:grid;place-items:center;text-decoration:none;">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M4 12h16"/></svg>
-    </a>
-    {% endif %}
   </div>
-  <div style="position:absolute;left:16px;right:16px;bottom:14px;z-index:10;">
-    <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap;">
-      <span class="badge approved" style="background:rgba(18,128,92,.92);color:#fff;">
-        <span class="dot"></span>{{ event.status_label }}
+
+  <div style="margin-top:14px">
+    <span class="badge on-dark" style="font-size:9.5px">
+      <span class="dot"></span>
+      {% if event.status == 'APPROVED' and event.event_date and event.event_date < today %}
+        Completed
+      {% elif event.status == 'APPROVED' and event.event_date == today %}
+        Ongoing
+      {% elif event.status == 'APPROVED' %}
+        Approved
+      {% else %}
+        {{ event.status.replace('_', ' ')|title }}
+      {% endif %}
+    </span>
+    <h1 style="font-size:17px;font-weight:750;margin-top:8px;
+                letter-spacing:-.015em;line-height:1.3">
+      {{ event.title }}
+    </h1>
+    <div style="display:flex;gap:14px;margin-top:10px;font-size:11.5px;
+                color:rgba(255,255,255,.72);flex-wrap:wrap">
+      <span style="display:inline-flex;align-items:center;gap:4px">
+        <i data-lucide="calendar" style="width:13px;height:13px;color:var(--gold)"></i>
+        {{ event.event_date.strftime('%b %d, %Y') if event.event_date else 'Date TBA' }}
+      </span>
+      <span style="display:inline-flex;align-items:center;gap:4px">
+        <i data-lucide="users" style="width:13px;height:13px;color:var(--gold)"></i>
+        {{ attendance_total }} checked in
       </span>
     </div>
-    <h1 style="font-size:19px;font-weight:780;color:#fff;line-height:1.2;letter-spacing:-.02em;">{{ event.title }}</h1>
-    <p style="font-size:11.5px;color:rgba(255,255,255,.78);margin-top:5px;">{{ event.organizer.organization_name or event.organizer.full_name }}</p>
   </div>
-</div>
+</header>
 
-<div style="padding:12px 16px 0;flex:1;overflow-y:auto;">
-  <!-- meta grid -->
-  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-    <div style="background:#F7F9FC;border:1px solid var(--line2);border-radius:11px;padding:9px 10px;display:flex;gap:8px;">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--navy)" stroke-width="2" style="flex:0 0 auto;margin-top:1px;"><rect x="3" y="4.5" width="18" height="16" rx="3"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/></svg>
-      <div>
-        <p style="font-size:9px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);">Date</p>
-        <p style="font-size:11.5px;font-weight:650;margin-top:2px;">{{ event.event_date.strftime('%a, %b %d, %Y') if event.event_date }}</p>
+<main class="app-main">
+
+  <!-- Overview -->
+  <div class="card card-pad" style="margin-bottom:14px">
+    <p style="font-size:13px;line-height:1.55;color:#475467">
+      {{ event.description or 'No description provided.' }}
+    </p>
+
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;
+                margin-top:14px;padding-top:14px;border-top:1px solid var(--line2)">
+      <div style="text-align:center">
+        <p style="font-size:15px;font-weight:800;color:var(--navy)">
+          {{ attendance_total }}
+        </p>
+        <p style="font-size:9px;font-weight:700;color:var(--muted);
+                  letter-spacing:.05em;margin-top:3px">CHECKED IN</p>
       </div>
-    </div>
-    <div style="background:#F7F9FC;border:1px solid var(--line2);border-radius:11px;padding:9px 10px;display:flex;gap:8px;">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--navy)" stroke-width="2" style="flex:0 0 auto;margin-top:1px;"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/></svg>
-      <div>
-        <p style="font-size:9px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);">Time</p>
-        <p style="font-size:11.5px;font-weight:650;margin-top:2px;">{{ event.start_time.strftime('%H:%M') }} – {{ event.end_time.strftime('%H:%M') }}</p>
+      <div style="text-align:center;border-left:1px solid var(--line2);
+                  border-right:1px solid var(--line2)">
+        <p style="font-size:15px;font-weight:800;color:var(--ok)">
+          {{ attendance_present }}
+        </p>
+        <p style="font-size:9px;font-weight:700;color:var(--muted);
+                  letter-spacing:.05em;margin-top:3px">PRESENT</p>
       </div>
-    </div>
-    <div style="background:#F7F9FC;border:1px solid var(--line2);border-radius:11px;padding:9px 10px;display:flex;gap:8px;">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--navy)" stroke-width="2" style="flex:0 0 auto;margin-top:1px;"><path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11Z"/><circle cx="12" cy="10" r="2.6"/></svg>
-      <div>
-        <p style="font-size:9px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);">Venue</p>
-        <p style="font-size:11.5px;font-weight:650;margin-top:2px;">{{ event.venue or 'TBD' }}</p>
-      </div>
-    </div>
-    <div style="background:#F7F9FC;border:1px solid var(--line2);border-radius:11px;padding:9px 10px;display:flex;gap:8px;">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--navy)" stroke-width="2" style="flex:0 0 auto;margin-top:1px;"><circle cx="9.5" cy="8" r="3.4"/><path d="M3.5 20a6 6 0 0 1 12 0"/></svg>
-      <div>
-        <p style="font-size:9px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);">Checked In</p>
-        <p style="font-size:11.5px;font-weight:650;margin-top:2px;">{{ event.attendance_logs|length }} attendees</p>
+      <div style="text-align:center">
+        <p style="font-size:15px;font-weight:800;color:var(--pend)">
+          {{ attendance_late }}
+        </p>
+        <p style="font-size:9px;font-weight:700;color:var(--muted);
+                  letter-spacing:.05em;margin-top:3px">LATE</p>
       </div>
     </div>
   </div>
 
-  <!-- attendance -->
-  <div class="card card-pad" style="margin-top:10px;">
-    <div style="display:flex;align-items:center;justify-content:space-between;">
-      <p style="font-size:12.5px;font-weight:750;color:var(--navy);">Attendance</p>
-      <span class="badge approved" style="font-size:9px;"><span class="dot"></span>{{ event.attendance_pct }}% turnout</span>
-    </div>
-    <div style="display:flex;align-items:flex-end;justify-content:space-between;margin-top:10px;">
-      <p style="font-size:22px;font-weight:800;color:var(--navy);letter-spacing:-.02em;line-height:1;">{{ event.attendance_logs|length }}<span style="font-size:12px;font-weight:600;color:var(--muted);"> checked in</span></p>
-    </div>
-    <div class="progress" style="margin-top:9px;height:8px;">
-      <span style="width:{{ event.attendance_pct }}%;background:linear-gradient(90deg,#12805C,#2FA37B);"></span>
-    </div>
-    {% if event.status == 'APPROVED' %}
-    <a href="{{ url_for('events.attendance', eid=event.id) }}" class="btn btn-ghost btn-block btn-sm" style="margin-top:10px;">Open attendance sheet</a>
+  <!-- Event info -->
+  <div class="section-head">
+    <h2 class="section-title">Event Information</h2>
+    {% if event.target_audience %}
+      <span class="badge neutral">{{ event.target_audience[:18] }}</span>
     {% endif %}
   </div>
 
-  <!-- about -->
-  {% if event.description %}
-  <div class="card card-pad" style="margin-top:10px;">
-    <p style="font-size:12.5px;font-weight:750;color:var(--navy);">About this event</p>
-    <p style="font-size:12px;line-height:1.6;color:#475467;margin-top:8px;">{{ event.description }}</p>
+  <div class="card card-pad" style="margin-bottom:14px">
+    <div style="display:flex;flex-direction:column;gap:14px">
+
+      <div style="display:flex;gap:12px;align-items:flex-start">
+        <div class="avatar sm" style="background:#EBF0F8;color:#142B50">
+          <i data-lucide="calendar" style="width:16px;height:16px"></i>
+        </div>
+        <div>
+          <p class="row-sub">Event Date</p>
+          <p class="row-title">
+            {{ event.event_date.strftime('%A, %B %d, %Y') if event.event_date else 'TBA' }}
+          </p>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:12px;align-items:flex-start">
+        <div class="avatar sm" style="background:#FFF4E0;color:#B26A00">
+          <i data-lucide="clock" style="width:16px;height:16px"></i>
+        </div>
+        <div>
+          <p class="row-sub">Time</p>
+          <p class="row-title">
+            {% if event.start_time and event.end_time %}
+              {{ event.start_time.strftime('%I:%M %p').lstrip('0') }} –
+              {{ event.end_time.strftime('%I:%M %p').lstrip('0') }}
+            {% else %}
+              TBA
+            {% endif %}
+          </p>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:12px;align-items:flex-start">
+        <div class="avatar sm" style="background:#E7F6EF;color:#12805C">
+          <i data-lucide="map-pin" style="width:16px;height:16px"></i>
+        </div>
+        <div>
+          <p class="row-sub">Venue</p>
+          <p class="row-title">{{ event.venue or 'TBA' }}</p>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:12px;align-items:flex-start">
+        <div class="avatar sm" style="background:#EAF0FF;color:#1D4ED8">
+          <i data-lucide="user-check" style="width:16px;height:16px"></i>
+        </div>
+        <div>
+          <p class="row-sub">Organizer</p>
+          <p class="row-title">
+            {{ event.organizer.organization_name or event.organizer.full_name }}
+          </p>
+        </div>
+      </div>
+
+    </div>
   </div>
+
+  <!-- Attachments -->
+  {% if event.attachments %}
+    <div class="section-head">
+      <h2 class="section-title">Attachments</h2>
+      <span class="row-sub">{{ event.attachments|length }}</span>
+    </div>
+    <div class="card card-pad" style="margin-bottom:14px">
+      {% for a in event.attachments %}
+        <a href="{{ a.url }}" target="_blank" rel="noopener"
+           class="list-row tap" style="text-decoration:none;color:inherit">
+          <div class="avatar sm" style="background:#EBF0F8;color:#142B50">
+            <i data-lucide="file-text" style="width:14px;height:14px"></i>
+          </div>
+          <div style="flex:1;min-width:0">
+            <p class="row-title" style="font-size:12px;white-space:nowrap;
+               overflow:hidden;text-overflow:ellipsis">{{ a.name }}</p>
+            <p class="row-sub">{{ (a.size / 1024)|round|int }} KB</p>
+          </div>
+          <i data-lucide="download" class="chev"></i>
+        </a>
+      {% endfor %}
+    </div>
   {% endif %}
 
-  <!-- remarks -->
-  {% if event.remarks %}
-  <div class="card card-pad" style="margin-top:10px;">
-    <p style="font-size:12.5px;font-weight:750;color:var(--navy);">Remarks</p>
-    <p style="font-size:12px;line-height:1.6;color:#475467;margin-top:8px;">{{ event.remarks }}</p>
-  </div>
-  {% endif %}
-
-  <div style="height:100px;"></div>
-</div>
-
-<div style="position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;max-width:393px;display:flex;gap:9px;background:#fff;border-top:1px solid var(--line);padding:11px 16px calc(11px + env(safe-area-inset-bottom));z-index:30;">
-  <a href="{{ url_for('events.list_events') }}" class="btn btn-outline" style="flex:0 0 auto;padding:0 14px;">Back</a>
+  <!-- Management links -->
   {% if event.status == 'APPROVED' %}
-  <a href="{{ url_for('events.attendance', eid=event.id) }}" class="btn btn-primary" style="flex:1;">
-    Manage attendance
-  </a>
-  {% else %}
-  <span class="btn btn-ghost" style="flex:1;">{{ event.status_label }}</span>
+  <div class="section-head">
+    <h2 class="section-title">Event Management</h2>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:14px">
+
+    <a href="{{ url_for('events.attendance', eid=event.id) }}"
+       class="card card-pad"
+       style="display:flex;align-items:center;gap:12px;
+              text-decoration:none;color:inherit">
+      <div class="avatar sm" style="background:#EAF0FF;color:#1D4ED8">
+        <i data-lucide="users" style="width:16px;height:16px"></i>
+      </div>
+      <div style="flex:1;min-width:0">
+        <p class="row-title">Attendance Records</p>
+        <p class="row-sub">
+          {{ attendance_total }} checked in · {{ attendance_present }} present
+        </p>
+      </div>
+      <i data-lucide="chevron-right" class="chev"></i>
+    </a>
+
+    <a href="{{ url_for('events.scanner', eid=event.id) }}"
+       class="card card-pad"
+       style="display:flex;align-items:center;gap:12px;
+              text-decoration:none;color:inherit">
+      <div class="avatar sm" style="background:#FBF2DC;color:#8A6410">
+        <i data-lucide="qr-code" style="width:16px;height:16px"></i>
+      </div>
+      <div style="flex:1;min-width:0">
+        <p class="row-title">QR Scanner</p>
+        <p class="row-sub">Live check-in via QR code</p>
+      </div>
+      <i data-lucide="chevron-right" class="chev"></i>
+    </a>
+
+  </div>
   {% endif %}
-</div>
+
+  <!-- Timeline -->
+  <div class="section-head">
+    <h2 class="section-title">Event Timeline</h2>
+  </div>
+
+  <div class="card card-pad" style="margin-bottom:14px">
+
+    {% if event.event_date and event.event_date <= today %}
+    <div style="display:flex;gap:12px;margin-bottom:14px">
+      <div style="display:flex;flex-direction:column;align-items:center">
+        <span style="width:10px;height:10px;border-radius:50%;
+                     background:var(--ok);margin-top:4px"></span>
+        <span style="flex:1;width:2px;background:var(--line2);margin:4px 0"></span>
+      </div>
+      <div>
+        <p class="row-title">Event conducted</p>
+        <p class="row-sub">{{ event.event_date.strftime('%b %d, %Y') }}</p>
+      </div>
+    </div>
+    {% endif %}
+
+    <div style="display:flex;gap:12px">
+      <div style="display:flex;flex-direction:column;align-items:center">
+        <span style="width:10px;height:10px;border-radius:50%;
+                     background:var(--navy);margin-top:4px"></span>
+      </div>
+      <div>
+        <p class="row-title">Event created</p>
+        <p class="row-sub">
+          {{ event.created_at.strftime('%b %d, %Y · %I:%M %p') if event.created_at else '—' }}
+        </p>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Footer notice -->
+  <div class="card card-pad" style="background:#F7F9FC;border-color:#EEF1F6">
+    <div style="display:flex;gap:10px;align-items:flex-start">
+      <i data-lucide="info" style="width:16px;height:16px;color:var(--navy);
+         flex:0 0 auto;margin-top:1px"></i>
+      <p style="font-size:11px;line-height:1.5;color:var(--muted);font-weight:600">
+        Events are added to this list only after SAS approval. SSG cannot create events
+        outside of an approved proposal.
+      </p>
+    </div>
+  </div>
+
+</main>
 {% endblock %}

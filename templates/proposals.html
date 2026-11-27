@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block title %}My Proposals · EVENTHANDLER{% endblock %}
+{% block content %}
+
+<header class="app-header">
+  <div class="header-row">
+    <div>
+      <p class="header-title">My Proposals</p>
+      <p class="header-sub">
+        {{ proposals_total }} total · {{ proposals_pending }} in review
+      </p>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center">
+      <a href="{{ url_for('events.create_proposal_form') }}"
+         class="icon-btn" title="New proposal" aria-label="New proposal">
+        <i data-lucide="plus" class="icon"></i>
+      </a>
+      <a href="{{ url_for('auth.logout') }}" class="icon-btn" title="Sign out">
+        <i data-lucide="log-out" class="icon"></i>
+      </a>
+    </div>
+  </div>
+</header>
+
+<main class="app-main">
+
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px">
+    <div class="card card-pad" style="padding:12px 8px;text-align:center">
+      <p style="font-size:20px;font-weight:800;color:var(--navy);line-height:1.05">
+        {{ proposals_total }}
+      </p>
+      <p style="font-size:9px;font-weight:700;color:var(--muted);
+                letter-spacing:.06em;margin-top:5px">TOTAL</p>
+    </div>
+    <div class="card card-pad" style="padding:12px 8px;text-align:center">
+      <p style="font-size:20px;font-weight:800;color:var(--pend);line-height:1.05">
+        {{ proposals_pending }}
+      </p>
+      <p style="font-size:9px;font-weight:700;color:var(--muted);
+                letter-spacing:.06em;margin-top:5px">IN REVIEW</p>
+    </div>
+    <div class="card card-pad" style="padding:12px 8px;text-align:center">
+      <p style="font-size:20px;font-weight:800;color:var(--ok);line-height:1.05">
+        {{ proposals_approved }}
+      </p>
+      <p style="font-size:9px;font-weight:700;color:var(--muted);
+                letter-spacing:.06em;margin-top:5px">APPROVED</p>
+    </div>
+  </div>
+
+  {% if not events %}
+    <div class="card card-pad" style="text-align:center;padding:36px 16px">
+      <i data-lucide="file-text" style="width:40px;height:40px;color:#B6C0CE;
+         margin:0 auto 10px"></i>
+      <p class="row-title" style="font-size:14px">No proposals yet</p>
+      <p class="row-sub" style="margin-bottom:14px">
+        Submit your first proposal to get started.
+      </p>
+      <a href="{{ url_for('events.create_proposal_form') }}"
+         class="btn btn-primary btn-sm">
+        <i data-lucide="plus"></i> Create Proposal
+      </a>
+    </div>
+  {% else %}
+    {% for ev in events %}
+    <div class="card card-pad" style="margin-bottom:10px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;
+                  gap:10px">
+        <div style="min-width:0;flex:1">
+          <p class="row-title" style="font-size:13.5px">{{ ev.title }}</p>
+          <p class="row-sub" style="margin-top:3px">
+            PR-{{ '%05d' % ev.id }} ·
+            {{ ev.created_at.strftime('%b %d, %Y') if ev.created_at }}
+          </p>
+        </div>
+        <span class="badge {{ ev.status_badge }}" style="flex:0 0 auto">
+          <span class="dot"></span>
+          {% if ev.status == 'PENDING_SSG' %}Pending SSG
+          {% elif ev.status == 'PENDING_SAS' %}Pending SAS
+          {% elif ev.status == 'APPROVED' %}Approved
+          {% elif ev.status == 'REJECTED' %}Rejected
+          {% else %}{{ ev.status.replace('_', ' ')|title }}{% endif %}
+        </span>
+      </div>
+      <div class="divider"></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+        <span style="font-size:11px;color:var(--muted)">
+          {% if ev.budget %}
+            Budget ₱{{ '{:,.0f}'.format(ev.budget) }}
+          {% else %}
+            No budget yet
+          {% endif %}
+        </span>
+        <a href="{{ url_for('events.details', eid=ev.id) }}"
+           class="btn btn-xs btn-outline">
+          Details <i data-lucide="chevron-right"></i>
+        </a>
+      </div>
+    </div>
+    {% endfor %}
+  {% endif %}
+
+</main>
+{% endblock %}

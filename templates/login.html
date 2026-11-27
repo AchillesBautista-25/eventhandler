@@ -51,6 +51,82 @@
     font-size:11px;font-weight:700;color:var(--muted);letter-spacing:.08em;
   }
   .divider-or i{flex:1;height:1px;background:var(--line);display:block}
+
+  /* ---------- Demo credentials reference box ---------- */
+  .demo-creds{
+    background:#EDF1F8;
+    border:1px solid var(--line);
+    border-radius:14px;
+    padding:12px;
+    margin-top:16px;
+  }
+  .demo-creds-head{
+    display:flex;align-items:center;gap:6px;
+    margin-bottom:10px;padding:0 2px;
+  }
+  .demo-creds-dot{
+    width:6px;height:6px;border-radius:50%;
+    background:var(--gold);flex:0 0 auto;
+  }
+  .demo-creds-title{
+    font-size:10px;font-weight:800;letter-spacing:.08em;
+    text-transform:uppercase;color:var(--navy);
+    flex:1;
+  }
+  .demo-creds-hint{
+    font-size:9.5px;font-weight:600;color:var(--muted);
+    letter-spacing:.02em;
+  }
+  .demo-cred-row{
+    display:flex;align-items:center;gap:10px;
+    padding:9px 11px;
+    background:#fff;
+    border:1px solid #DCE3ED;
+    border-radius:10px;
+    margin-bottom:6px;
+    cursor:pointer;
+    transition:background .15s,border-color .15s,transform .1s;
+    -webkit-tap-highlight-color:transparent;
+    font-family:inherit;
+    text-align:left;
+    width:100%;
+  }
+  .demo-cred-row:last-child{margin-bottom:0}
+  .demo-cred-row:hover{background:#F5F8FD;border-color:#C9D4E3}
+  .demo-cred-row:active{transform:scale(.985)}
+  .demo-cred-row:focus-visible{
+    outline:none;
+    border-color:var(--navy);
+    box-shadow:0 0 0 3px rgba(20,43,80,.12);
+  }
+  .demo-role-badge{
+    display:inline-flex;align-items:center;justify-content:center;
+    min-width:40px;height:22px;padding:0 7px;
+    border-radius:6px;
+    font-size:9.5px;font-weight:800;letter-spacing:.06em;
+    text-transform:uppercase;flex:0 0 auto;
+  }
+  .demo-role-badge.sas{background:#E7F6EF;color:#12805C}
+  .demo-role-badge.ssg{background:#FFF4E0;color:#B26A00}
+  .demo-role-badge.club{background:#EAF0FF;color:#1D4ED8}
+  .demo-info{
+    flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;
+  }
+  .demo-name{
+    font-size:11.5px;font-weight:700;color:#101828;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    display:block;
+  }
+  .demo-id{
+    font-size:10.5px;color:var(--muted);
+    font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;
+    display:block;
+  }
+  .demo-pass{
+    font-size:10px;color:var(--muted);font-weight:600;
+    font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;
+    flex:0 0 auto;letter-spacing:.01em;
+  }
 </style>
 {% endblock %}
 
@@ -107,12 +183,85 @@
       <svg width="16" height="16" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.72 1.22 9.23 3.6l6.9-6.9C35.94 2.02 30.48 0 24 0 14.75 0 6.75 5.5 2.98 13.4l8.03 6.24C12.85 13.6 17.98 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.58-.14-3.1-.4-4.5H24v9h12.7c-.55 2.95-2.2 5.45-4.7 7.15l7.25 5.62C43.55 37.75 46.5 31.65 46.5 24.5z"/><path fill="#FBBC05" d="M11.01 28.36A14.5 14.5 0 0 1 10.2 24c0-1.5.26-2.96.81-4.36l-8.03-6.24A23.94 23.94 0 0 0 0 24c0 3.87.93 7.52 2.98 10.6l8.03-6.24z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.9-5.79l-7.25-5.62C30.79 38.09 27.6 39 24 39c-6.02 0-11.15-4.1-12.99-9.64l-8.03 6.24C6.75 42.5 14.75 48 24 48z"/></svg>
       Continue with Google
     </a>
+  </div>
 
-    <p style="text-align:center;font-size:10.5px;color:var(--muted);margin-top:16px">
-      Demo: <b style="color:var(--navy)">ADMIN-001</b> /
-      <b style="color:var(--navy)">password123</b>
-    </p>
+  <!-- ───── Demo credentials reference ───── -->
+  <div class="demo-creds" aria-label="Demo accounts">
+    <div class="demo-creds-head">
+      <span class="demo-creds-dot"></span>
+      <span class="demo-creds-title">Demo Accounts</span>
+      <span class="demo-creds-hint">Tap to autofill</span>
+    </div>
+
+    <button type="button" class="demo-cred-row"
+            data-fill="ADMIN-001" data-pass="password123" data-role="SAS"
+            aria-label="Fill SAS credentials">
+      <span class="demo-role-badge sas">SAS</span>
+      <span class="demo-info">
+        <span class="demo-name">Alex Morgan</span>
+        <span class="demo-id">ADMIN-001</span>
+      </span>
+      <span class="demo-pass">password123</span>
+    </button>
+
+    <button type="button" class="demo-cred-row"
+            data-fill="SSG-001" data-pass="password123" data-role="SSG"
+            aria-label="Fill SSG credentials">
+      <span class="demo-role-badge ssg">SSG</span>
+      <span class="demo-info">
+        <span class="demo-name">Juan Cruz</span>
+        <span class="demo-id">SSG-001</span>
+      </span>
+      <span class="demo-pass">password123</span>
+    </button>
+
+    <button type="button" class="demo-cred-row"
+            data-fill="CLUB-001" data-pass="password123" data-role="CLUB"
+            aria-label="Fill CLUB credentials">
+      <span class="demo-role-badge club">CLUB</span>
+      <span class="demo-info">
+        <span class="demo-name">Nadia Rahman</span>
+        <span class="demo-id">CLUB-001</span>
+      </span>
+      <span class="demo-pass">password123</span>
+    </button>
   </div>
 
 </main>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    var sInput = document.getElementById('school_id');
+    var pInput = document.getElementById('password');
+
+    document.querySelectorAll('[data-fill]').forEach(function (row) {
+      row.addEventListener('click', function () {
+        var sid  = row.getAttribute('data-fill')  || '';
+        var pw   = row.getAttribute('data-pass')  || 'password123';
+        var role = row.getAttribute('data-role')  || '';
+
+        // Populate the fields (never blocks manual typing afterwards)
+        if (sInput) sInput.value = sid;
+        if (pInput) pInput.value = pw;
+
+        // Sync the cosmetic role tab (auth.py always re-validates from DB)
+        if (role) {
+          document.querySelectorAll('.seg-bar [role="tab"]').forEach(function (tab) {
+            if (tab.textContent.trim() === role) tab.click();
+          });
+        }
+
+        // Brief gold pulse so the autofill is visible
+        [sInput, pInput].forEach(function (el) {
+          if (!el) return;
+          el.style.transition = 'box-shadow .25s';
+          el.style.boxShadow  = '0 0 0 3px rgba(229,173,50,.45)';
+          setTimeout(function () { el.style.boxShadow = ''; }, 600);
+        });
+      });
+    });
+  })();
+</script>
 {% endblock %}

@@ -1,7 +1,10 @@
+import json
 import uuid
 from datetime import datetime
+
 from flask_login import UserMixin
 from werkzeug.security import generate_password_hash, check_password_hash
+
 from extensions import db, login_manager
 
 ROLE_LABELS = {"CLUB": "Club Officer", "SSG": "SSG Officer", "SAS": "SAS Admin"}
@@ -50,6 +53,13 @@ class Event(db.Model):
     start_time = db.Column(db.Time)
     end_time = db.Column(db.Time)
     target_audience = db.Column(db.String(200))
+
+    # ---- NEW in PR3 ----
+    category = db.Column(db.String(50), nullable=True)
+    expected_count = db.Column(db.Integer, default=0)
+    attachments_json = db.Column(db.Text, default="[]")
+    # --------------------
+
     budget = db.Column(db.Numeric(10, 2), default=0)
     status = db.Column(db.String(20), default="PENDING_SSG")
     remarks = db.Column(db.Text)
@@ -60,34 +70,62 @@ class Event(db.Model):
         "AttendanceLog", backref="event", cascade="all, delete-orphan", lazy=True
     )
 
+    # -------- status helpers --------
+
+    @property
+    def status_label(self) -> str:
+        return {
+            "PENDING_SSG": "Pending SSG",
+            "PENDING_SAS": "Pending SAS",
+            "APPROVED": "Approved",
+            "REJECTED": "Rejected",
+        }.get(self.status, self.status.replace("_", " ").title())
+
     @property
     def status_badge(self) -> str:
+        # Matches base.html `.badge.<token>` classes.
         return {
-         "PENDING_SSG": "pending",
-         "PENDING_SAS": "pending",
-          "APPROVED":    "approved",
-           "REJECTED":    "rejected",
+            "PENDING_SSG": "pending",
+            "PENDING_SAS": "pending",
+            "APPROVED": "approved",
+            "REJECTED": "rejected",
         }.get(self.status, "neutral")
 
     @property
-    def status_badge(self):
-        return {
-            "PENDING_SSG": "is-warn",
-            "PENDING_SAS": "is-warn",
-            "APPROVED": "is-ok",
-            "REJECTED": "is-bad",
-        }.get(self.status, "is-info")
-
-    @property
-    def is_pending(self):
+    def is_pending(self) -> bool:
         return self.status in ("PENDING_SSG", "PENDING_SAS")
 
+    # -------- attendance helpers --------
+
     @property
-    def attendance_pct(self):
-        total = len(self.attendance_logs)
+    def attendance_pct(self) -> float:
+        """Present rate among *checked-in* students (no expected_count involved)."""
+        logs = list(self.attendance_logs or [])
+        total = len(logs)
         if not total:
-            return 0
-        return min((total * 100) // 24, 100)
+            return 0.0
+        present = sum(1 for l in logs if l.status == "PRESENT")
+        return round((present / total) * 100, 1)
+
+    @property
+    def attendance_expected_pct(self):
+        """Present count as % of expected_count. Returns None if expected_count unset."""
+        if not self.expected_count:
+            return None
+        present = sum(1 for l in self.attendance_logs or [] if l.status == "PRESENT")
+        return round((present / max(self.expected_count, 1)) * 100, 1)
+
+    # -------- attachments --------
+
+    @property
+    def attachments(self):
+        try:
+            return json.loads(self.attachments_json or "[]")
+        except (ValueError, TypeError):
+            return []
+
+    def set_attachments(self, items):
+        self.attachments_json = json.dumps(items or [])
 
 
 class AttendanceLog(db.Model):

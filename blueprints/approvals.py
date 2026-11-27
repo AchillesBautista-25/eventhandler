@@ -7,6 +7,10 @@ from utils.decorators import role_required
 
 bp = Blueprint("approvals", __name__)
 
+# Roles permitted to access /approvals/*.
+# Keep in sync with the Approvals tab visibility rule in templates/_tabbar.html.
+APPROVALS_ROLES = ("SSG", "SAS")
+
 
 def _visible_query():
     """Events this role can currently act on."""
@@ -19,7 +23,7 @@ def _visible_query():
 
 @bp.route("/")
 @login_required
-@role_required("SSG", "SAS")
+@role_required(*APPROVALS_ROLES)
 def index():
     filter_tab = request.args.get("tab", "pending")
 
@@ -50,7 +54,7 @@ def index():
 
 @bp.route("/<int:eid>/approve", methods=["POST"])
 @login_required
-@role_required("SSG", "SAS")
+@role_required(*APPROVALS_ROLES)
 def approve(eid):
     ev = db.session.get(Event, eid) or abort(404)
     remarks = request.form.get("remarks", "").strip()
@@ -72,7 +76,7 @@ def approve(eid):
 
 @bp.route("/<int:eid>/reject", methods=["POST"])
 @login_required
-@role_required("SSG", "SAS")
+@role_required(*APPROVALS_ROLES)
 def reject(eid):
     ev = db.session.get(Event, eid) or abort(404)
     ev.status = "REJECTED"
