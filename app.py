@@ -27,6 +27,7 @@ def create_app():
     from blueprints.reports    import bp as reports_bp
     from blueprints.settings   import bp as settings_bp
     from blueprints.attendance import bp as attendance_bp
+    from blueprints.student    import bp as student_bp
 
     app.register_blueprint(auth_bp,       url_prefix="/auth")
     app.register_blueprint(dash_bp,       url_prefix="")
@@ -35,6 +36,7 @@ def create_app():
     app.register_blueprint(reports_bp,    url_prefix="/reports")
     app.register_blueprint(settings_bp,   url_prefix="/settings")
     app.register_blueprint(attendance_bp, url_prefix="/attendance")
+    app.register_blueprint(student_bp,    url_prefix="/student")
 
     @app.context_processor
     def inject_globals():

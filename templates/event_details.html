@@ -5,8 +5,7 @@
 <header class="app-header">
   <div class="header-row">
     <div style="display:flex;align-items:center;gap:10px;min-width:0">
-      <a href="{{ url_for('events.list_events') }}" class="icon-btn"
-         title="Back to events" aria-label="Back">
+      <a href="{{ url_for('events.list_events') }}" class="icon-btn" aria-label="Back">
         <i data-lucide="chevron-left" class="icon"></i>
       </a>
       <div style="min-width:0">
@@ -52,7 +51,6 @@
 
 <main class="app-main">
 
-  <!-- Overview -->
   <div class="card card-pad" style="margin-bottom:14px">
     <p style="font-size:13px;line-height:1.55;color:#475467">
       {{ event.description or 'No description provided.' }}
@@ -61,31 +59,24 @@
     <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;
                 margin-top:14px;padding-top:14px;border-top:1px solid var(--line2)">
       <div style="text-align:center">
-        <p style="font-size:15px;font-weight:800;color:var(--navy)">
-          {{ attendance_total }}
-        </p>
+        <p style="font-size:15px;font-weight:800;color:var(--navy)">{{ attendance_total }}</p>
         <p style="font-size:9px;font-weight:700;color:var(--muted);
                   letter-spacing:.05em;margin-top:3px">CHECKED IN</p>
       </div>
       <div style="text-align:center;border-left:1px solid var(--line2);
                   border-right:1px solid var(--line2)">
-        <p style="font-size:15px;font-weight:800;color:var(--ok)">
-          {{ attendance_present }}
-        </p>
+        <p style="font-size:15px;font-weight:800;color:var(--ok)">{{ attendance_present }}</p>
         <p style="font-size:9px;font-weight:700;color:var(--muted);
                   letter-spacing:.05em;margin-top:3px">PRESENT</p>
       </div>
       <div style="text-align:center">
-        <p style="font-size:15px;font-weight:800;color:var(--pend)">
-          {{ attendance_late }}
-        </p>
+        <p style="font-size:15px;font-weight:800;color:var(--pend)">{{ attendance_late }}</p>
         <p style="font-size:9px;font-weight:700;color:var(--muted);
                   letter-spacing:.05em;margin-top:3px">LATE</p>
       </div>
     </div>
   </div>
 
-  <!-- Event info -->
   <div class="section-head">
     <h2 class="section-title">Event Information</h2>
     {% if event.target_audience %}
@@ -95,7 +86,6 @@
 
   <div class="card card-pad" style="margin-bottom:14px">
     <div style="display:flex;flex-direction:column;gap:14px">
-
       <div style="display:flex;gap:12px;align-items:flex-start">
         <div class="avatar sm" style="background:#EBF0F8;color:#142B50">
           <i data-lucide="calendar" style="width:16px;height:16px"></i>
@@ -107,7 +97,6 @@
           </p>
         </div>
       </div>
-
       <div style="display:flex;gap:12px;align-items:flex-start">
         <div class="avatar sm" style="background:#FFF4E0;color:#B26A00">
           <i data-lucide="clock" style="width:16px;height:16px"></i>
@@ -118,13 +107,10 @@
             {% if event.start_time and event.end_time %}
               {{ event.start_time.strftime('%I:%M %p').lstrip('0') }} –
               {{ event.end_time.strftime('%I:%M %p').lstrip('0') }}
-            {% else %}
-              TBA
-            {% endif %}
+            {% else %}TBA{% endif %}
           </p>
         </div>
       </div>
-
       <div style="display:flex;gap:12px;align-items:flex-start">
         <div class="avatar sm" style="background:#E7F6EF;color:#12805C">
           <i data-lucide="map-pin" style="width:16px;height:16px"></i>
@@ -134,7 +120,6 @@
           <p class="row-title">{{ event.venue or 'TBA' }}</p>
         </div>
       </div>
-
       <div style="display:flex;gap:12px;align-items:flex-start">
         <div class="avatar sm" style="background:#EAF0FF;color:#1D4ED8">
           <i data-lucide="user-check" style="width:16px;height:16px"></i>
@@ -146,11 +131,9 @@
           </p>
         </div>
       </div>
-
     </div>
   </div>
 
-  <!-- Attachments -->
   {% if event.attachments %}
     <div class="section-head">
       <h2 class="section-title">Attachments</h2>
@@ -174,19 +157,47 @@
     </div>
   {% endif %}
 
-  <!-- Management links -->
-  {% if event.status == 'APPROVED' %}
+  {% if event.status == 'APPROVED' and can_manage_attendance %}
   <div class="section-head">
-    <h2 class="section-title">Event Management</h2>
+    <h2 class="section-title">Attendance Management</h2>
   </div>
 
   <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:14px">
 
+    <a href="{{ url_for('events.station', eid=event.id) }}"
+       class="card card-pad"
+       style="display:flex;align-items:center;gap:12px;text-decoration:none;color:inherit">
+      <div class="avatar sm" style="background:#FBF2DC;color:#8A6410">
+        <i data-lucide="scan-face" style="width:16px;height:16px"></i>
+      </div>
+      <div style="flex:1;min-width:0">
+        <p class="row-title">Attendance Station</p>
+        <p class="row-sub">
+          Face + geofence controls · {{ attendance_total }} checked in
+        </p>
+      </div>
+      <i data-lucide="chevron-right" class="chev"></i>
+    </a>
+
+    <a href="{{ url_for('events.attendance_settings', eid=event.id) }}"
+       class="card card-pad"
+       style="display:flex;align-items:center;gap:12px;text-decoration:none;color:inherit">
+      <div class="avatar sm" style="background:#EAF0FF;color:#1D4ED8">
+        <i data-lucide="settings" style="width:16px;height:16px"></i>
+      </div>
+      <div style="flex:1;min-width:0">
+        <p class="row-title">Attendance Settings</p>
+        <p class="row-sub">
+          Window · geofence · manual state
+        </p>
+      </div>
+      <i data-lucide="chevron-right" class="chev"></i>
+    </a>
+
     <a href="{{ url_for('events.attendance', eid=event.id) }}"
        class="card card-pad"
-       style="display:flex;align-items:center;gap:12px;
-              text-decoration:none;color:inherit">
-      <div class="avatar sm" style="background:#EAF0FF;color:#1D4ED8">
+       style="display:flex;align-items:center;gap:12px;text-decoration:none;color:inherit">
+      <div class="avatar sm" style="background:#E7F6EF;color:#12805C">
         <i data-lucide="users" style="width:16px;height:16px"></i>
       </div>
       <div style="flex:1;min-width:0">
@@ -198,30 +209,14 @@
       <i data-lucide="chevron-right" class="chev"></i>
     </a>
 
-    <a href="{{ url_for('events.scanner', eid=event.id) }}"
-       class="card card-pad"
-       style="display:flex;align-items:center;gap:12px;
-              text-decoration:none;color:inherit">
-      <div class="avatar sm" style="background:#FBF2DC;color:#8A6410">
-        <i data-lucide="qr-code" style="width:16px;height:16px"></i>
-      </div>
-      <div style="flex:1;min-width:0">
-        <p class="row-title">QR Scanner</p>
-        <p class="row-sub">Live check-in via QR code</p>
-      </div>
-      <i data-lucide="chevron-right" class="chev"></i>
-    </a>
-
   </div>
   {% endif %}
 
-  <!-- Timeline -->
   <div class="section-head">
     <h2 class="section-title">Event Timeline</h2>
   </div>
 
   <div class="card card-pad" style="margin-bottom:14px">
-
     {% if event.event_date and event.event_date <= today %}
     <div style="display:flex;gap:12px;margin-bottom:14px">
       <div style="display:flex;flex-direction:column;align-items:center">
@@ -248,17 +243,16 @@
         </p>
       </div>
     </div>
-
   </div>
 
-  <!-- Footer notice -->
   <div class="card card-pad" style="background:#F7F9FC;border-color:#EEF1F6">
     <div style="display:flex;gap:10px;align-items:flex-start">
       <i data-lucide="info" style="width:16px;height:16px;color:var(--navy);
          flex:0 0 auto;margin-top:1px"></i>
       <p style="font-size:11px;line-height:1.5;color:var(--muted);font-weight:600">
-        Events are added to this list only after SAS approval. SSG cannot create events
-        outside of an approved proposal.
+        Attendance is captured via facial verification + geofence. Officers can
+        override the attendance window with manual Start / End controls from the
+        Attendance Station.
       </p>
     </div>
   </div>

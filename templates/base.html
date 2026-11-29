@@ -20,6 +20,8 @@
   --pend:#B26A00; --pend-bg:#FFF4E0;
   --rej:#B42318; --rej-bg:#FDECEA;
   --info:#1D4ED8; --info-bg:#EAF0FF;
+  --campus-bg:url("{{ url_for('static', filename='img/campus_bg.png') }}");
+  --school-logo:url("{{ url_for('static', filename='img/school_logo.png') }}");
 }
 *{-webkit-tap-highlight-color:transparent;box-sizing:border-box}
 html,body{margin:0;padding:0}
@@ -33,7 +35,15 @@ body{font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans
   .app-shell{height:min(852px,calc(100dvh - 36px));border-radius:36px;
     box-shadow:0 30px 70px rgba(15,35,70,.24),0 0 0 1px rgba(20,43,80,.1)}
 }
-.app-main{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:16px 16px 20px}
+.app-main{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+  padding:16px 16px 20px;
+  background-color:var(--bg);
+  background-image:
+    linear-gradient(180deg,rgba(245,247,250,.94),rgba(245,247,250,.94)),
+    var(--campus-bg);
+  background-size:cover, cover;
+  background-position:center, center;
+  background-attachment:scroll, scroll}
 .app-main::-webkit-scrollbar{width:0;height:0}
 .app-main.flush{padding:0 0 20px}
 .no-sb::-webkit-scrollbar{width:0;height:0}.no-sb{scrollbar-width:none}

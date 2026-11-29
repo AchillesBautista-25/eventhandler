@@ -142,11 +142,11 @@
          margin:0 auto 10px"></i>
       <p class="row-title" style="font-size:13.5px">No check-ins yet</p>
       <p class="row-sub" style="margin-bottom:12px">
-        Scan QR codes or log manually to add attendees.
+        Open the Attendance Station to record face + geofence check-ins.
       </p>
-      <a href="{{ url_for('events.scanner', eid=event.id) }}"
+      <a href="{{ url_for('events.station', eid=event.id) }}"
          class="btn btn-primary btn-sm">
-        <i data-lucide="qr-code"></i> Open Scanner
+        <i data-lucide="scan-face"></i> Open Station
       </a>
     </div>
   {% else %}
@@ -184,9 +184,9 @@
        class="btn btn-outline" style="flex:1">
       <i data-lucide="chevron-left"></i> Event
     </a>
-    <a href="{{ url_for('events.scanner', eid=event.id) }}"
+    <a href="{{ url_for('events.station', eid=event.id) }}"
        class="btn btn-primary" style="flex:1">
-      <i data-lucide="qr-code"></i> Scanner
+      <i data-lucide="scan-face"></i> Station
     </a>
   </div>
 

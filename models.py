@@ -7,7 +7,14 @@ from werkzeug.security import generate_password_hash, check_password_hash
 
 from extensions import db, login_manager
 
-ROLE_LABELS = {"CLUB": "Club Officer", "SSG": "SSG Officer", "SAS": "SAS Admin"}
+ROLE_LABELS = {
+    "CLUB": "Club Officer",
+    "SSG": "SSG Officer",
+    "SAS": "SAS Admin",
+    "STUDENT": "Student",
+}
+
+ATTENDANCE_STATES = ("AUTO", "OPEN", "CLOSED")
 
 
 class User(UserMixin, db.Model):
@@ -41,6 +48,10 @@ class User(UserMixin, db.Model):
     def role_label(self):
         return ROLE_LABELS.get(self.role, self.role)
 
+    @property
+    def is_student(self) -> bool:
+        return self.role == "STUDENT"
+
 
 class Event(db.Model):
     __tablename__ = "events"
@@ -54,11 +65,9 @@ class Event(db.Model):
     end_time = db.Column(db.Time)
     target_audience = db.Column(db.String(200))
 
-    # ---- NEW in PR3 ----
     category = db.Column(db.String(50), nullable=True)
     expected_count = db.Column(db.Integer, default=0)
     attachments_json = db.Column(db.Text, default="[]")
-    # --------------------
 
     budget = db.Column(db.Numeric(10, 2), default=0)
     status = db.Column(db.String(20), default="PENDING_SSG")
@@ -66,11 +75,22 @@ class Event(db.Model):
     qr_token = db.Column(db.String(64), unique=True, default=lambda: uuid.uuid4().hex)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
+    # ---- PR6: Officer-controlled attendance ----
+    attendance_open_at = db.Column(db.DateTime, nullable=True)
+    attendance_close_at = db.Column(db.DateTime, nullable=True)
+    attendance_state = db.Column(db.String(10), default="AUTO")   # AUTO | OPEN | CLOSED
+    geofence_lat = db.Column(db.Float, nullable=True)
+    geofence_lng = db.Column(db.Float, nullable=True)
+    geofence_radius_m = db.Column(db.Integer, default=100)
+    geofence_label = db.Column(db.String(120), nullable=True)
+    # -------------------------------------------
+
     attendance_logs = db.relationship(
         "AttendanceLog", backref="event", cascade="all, delete-orphan", lazy=True
     )
-
-    # -------- status helpers --------
+    registrations = db.relationship(
+        "EventRegistration", backref="event", cascade="all, delete-orphan", lazy=True
+    )
 
     @property
     def status_label(self) -> str:
@@ -83,7 +103,6 @@ class Event(db.Model):
 
     @property
     def status_badge(self) -> str:
-        # Matches base.html `.badge.<token>` classes.
         return {
             "PENDING_SSG": "pending",
             "PENDING_SAS": "pending",
@@ -95,11 +114,53 @@ class Event(db.Model):
     def is_pending(self) -> bool:
         return self.status in ("PENDING_SSG", "PENDING_SAS")
 
-    # -------- attendance helpers --------
+    # ---- attendance helpers ----
+
+    @property
+    def attendance_state_label(self) -> str:
+        return {
+            "AUTO": "Auto (clock window)",
+            "OPEN": "Open (officer override)",
+            "CLOSED": "Closed (officer override)",
+        }.get((self.attendance_state or "AUTO").upper(), "Auto")
+
+    @property
+    def attendance_window_start(self):
+        if self.attendance_open_at:
+            return self.attendance_open_at
+        if self.event_date and self.start_time:
+            return datetime.combine(self.event_date, self.start_time)
+        return None
+
+    @property
+    def attendance_window_end(self):
+        if self.attendance_close_at:
+            return self.attendance_close_at
+        if self.event_date and self.end_time:
+            return datetime.combine(self.event_date, self.end_time)
+        return None
+
+    @property
+    def attendance_is_open(self):
+        """Return (bool, reason_str)."""
+        now = datetime.now()
+        state = (self.attendance_state or "AUTO").upper()
+        if state == "OPEN":
+            return True, "Officer opened attendance manually."
+        if state == "CLOSED":
+            return False, "Officer closed attendance manually."
+
+        start = self.attendance_window_start
+        end = self.attendance_window_end
+
+        if start and now < start:
+            return False, f"Attendance opens at {start.strftime('%b %d, %I:%M %p')}."
+        if end and now > end:
+            return False, f"Attendance closed at {end.strftime('%b %d, %I:%M %p')}."
+        return True, "Within attendance window."
 
     @property
     def attendance_pct(self) -> float:
-        """Present rate among *checked-in* students (no expected_count involved)."""
         logs = list(self.attendance_logs or [])
         total = len(logs)
         if not total:
@@ -109,13 +170,10 @@ class Event(db.Model):
 
     @property
     def attendance_expected_pct(self):
-        """Present count as % of expected_count. Returns None if expected_count unset."""
         if not self.expected_count:
             return None
         present = sum(1 for l in self.attendance_logs or [] if l.status == "PRESENT")
         return round((present / max(self.expected_count, 1)) * 100, 1)
-
-    # -------- attachments --------
 
     @property
     def attachments(self):
@@ -138,12 +196,42 @@ class AttendanceLog(db.Model):
     status = db.Column(db.String(10), default="PRESENT")
     verified_by = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=True)
 
+    # ---- PR6: face + location metadata ----
+    face_verified = db.Column(db.Boolean, default=False)
+    location_verified = db.Column(db.Boolean, default=False)
+    latitude = db.Column(db.Float, nullable=True)
+    longitude = db.Column(db.Float, nullable=True)
+    distance_m = db.Column(db.Integer, nullable=True)
+    verification_source = db.Column(db.String(20), default="MANUAL")
+    # MANUAL | OFFICER | FACE | FACE+GEO
+    # ---------------------------------------
+
     student = db.relationship("User", foreign_keys=[student_id])
     verifier = db.relationship("User", foreign_keys=[verified_by])
 
     __table_args__ = (
         db.UniqueConstraint("event_id", "student_id", name="uq_event_student"),
     )
+
+
+class EventRegistration(db.Model):
+    __tablename__ = "event_registrations"
+    id = db.Column(db.Integer, primary_key=True)
+    event_id = db.Column(db.Integer, db.ForeignKey("events.id"), nullable=False)
+    student_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
+    qr_code = db.Column(db.String(64), unique=True, default=lambda: uuid.uuid4().hex)
+    status = db.Column(db.String(20), default="REGISTERED")
+    registered_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    student = db.relationship("User", backref="event_registrations")
+
+    __table_args__ = (
+        db.UniqueConstraint("event_id", "student_id", name="uq_event_registration"),
+    )
+
+    @property
+    def is_active(self) -> bool:
+        return self.status in ("REGISTERED", "ATTENDED")
 
 
 @login_manager.user_loader

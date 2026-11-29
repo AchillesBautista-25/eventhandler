@@ -14,6 +14,8 @@ bp = Blueprint("dashboard", __name__)
 def index():
     """Landing route — send authenticated users to their dashboard."""
     if current_user.is_authenticated:
+        if current_user.role == "STUDENT":
+            return redirect(url_for("student.index"))
         return redirect(url_for("dashboard.home"))
     return redirect(url_for("auth.login"))
 
@@ -21,6 +23,9 @@ def index():
 @bp.route("/dashboard")
 @login_required
 def home():
+    if current_user.role == "STUDENT":
+        return redirect(url_for("student.index"))
+
     today = date.today()
 
     # --- KPI: registered students ---

@@ -1,19 +1,25 @@
 {% extends "base.html" %}
 {% block title %}Sign In · EVENTHANDLER{% endblock %}
 
-{# Suppress the global bottom tab bar on the sign-in screen #}
 {% block tabbar %}{% endblock %}
 
 {% block head %}
 <style>
-  /* Login-only segmented pill bar (scoped to this page) */
+  main.app-main {
+    background-image:
+      linear-gradient(180deg,rgba(245,247,250,.86),rgba(245,247,250,.86)),
+      var(--campus-bg) !important;
+    background-size: cover, cover;
+    background-position: center, center;
+  }
+
   .seg-bar{
-    display:grid;grid-template-columns:repeat(3,1fr);gap:4px;
+    display:grid;grid-template-columns:repeat(4,1fr);gap:4px;
     background:#EDF1F8;border-radius:12px;padding:4px;margin-bottom:16px;
   }
   .seg-bar > button{
-    height:36px;border:0;background:transparent;border-radius:9px;
-    font-family:inherit;font-size:12.5px;font-weight:700;color:#5A6678;
+    height:34px;border:0;background:transparent;border-radius:9px;
+    font-family:inherit;font-size:11px;font-weight:700;color:#5A6678;
     cursor:pointer;letter-spacing:.03em;
     transition:background .15s,color .15s,box-shadow .15s;
   }
@@ -22,111 +28,63 @@
     box-shadow:0 4px 10px rgba(20,43,80,.24);
   }
 
-  /* Navy gradient EH brand mark with gold accent */
   .brand-mark{
-    width:60px;height:60px;border-radius:16px;
-    background:linear-gradient(135deg,#17325C,#142B50 60%,#0E1F3B);
-    display:grid;place-items:center;margin:0 auto 14px;
+    width:72px;height:72px;border-radius:18px;
+    background:#fff;
+    display:grid;place-items:center;
+    margin:0 auto 14px;
     box-shadow:
-      0 16px 34px -12px rgba(20,43,80,.6),
-      0 0 0 1px rgba(229,173,50,.32) inset;
-    position:relative;overflow:hidden;
+      0 14px 32px -14px rgba(20,43,80,.4),
+      0 0 0 2px rgba(229,173,50,.55);
+    padding:6px;
+    overflow:hidden;
   }
-  .brand-mark:after{
-    content:'';position:absolute;width:70px;height:70px;
-    right:-28px;top:-32px;border-radius:50%;
-    background:rgba(229,173,50,.22);
-  }
-  .brand-mark span{
-    position:relative;color:#fff;font-size:20px;font-weight:800;
-    letter-spacing:-.02em;line-height:1;
-  }
-  .brand-mark .dot{
-    position:absolute;right:9px;bottom:9px;
-    width:6px;height:6px;background:var(--gold);border-radius:50%;
+  .brand-mark img{
+    width:100%;height:100%;object-fit:contain;
   }
 
   .divider-or{display:flex;align-items:center;gap:10px;margin:18px 0}
-  .divider-or span{
-    font-size:11px;font-weight:700;color:var(--muted);letter-spacing:.08em;
-  }
+  .divider-or span{font-size:11px;font-weight:700;color:var(--muted);letter-spacing:.08em}
   .divider-or i{flex:1;height:1px;background:var(--line);display:block}
 
-  /* ---------- Demo credentials reference box ---------- */
   .demo-creds{
-    background:#EDF1F8;
-    border:1px solid var(--line);
-    border-radius:14px;
-    padding:12px;
-    margin-top:16px;
+    background:#EDF1F8;border:1px solid var(--line);
+    border-radius:14px;padding:12px;margin-top:16px;
   }
-  .demo-creds-head{
-    display:flex;align-items:center;gap:6px;
-    margin-bottom:10px;padding:0 2px;
-  }
-  .demo-creds-dot{
-    width:6px;height:6px;border-radius:50%;
-    background:var(--gold);flex:0 0 auto;
-  }
+  .demo-creds-head{display:flex;align-items:center;gap:6px;margin-bottom:10px;padding:0 2px}
+  .demo-creds-dot{width:6px;height:6px;border-radius:50%;background:var(--gold);flex:0 0 auto}
   .demo-creds-title{
     font-size:10px;font-weight:800;letter-spacing:.08em;
-    text-transform:uppercase;color:var(--navy);
-    flex:1;
+    text-transform:uppercase;color:var(--navy);flex:1;
   }
-  .demo-creds-hint{
-    font-size:9.5px;font-weight:600;color:var(--muted);
-    letter-spacing:.02em;
-  }
+  .demo-creds-hint{font-size:9.5px;font-weight:600;color:var(--muted);letter-spacing:.02em}
   .demo-cred-row{
-    display:flex;align-items:center;gap:10px;
-    padding:9px 11px;
-    background:#fff;
-    border:1px solid #DCE3ED;
-    border-radius:10px;
-    margin-bottom:6px;
-    cursor:pointer;
-    transition:background .15s,border-color .15s,transform .1s;
-    -webkit-tap-highlight-color:transparent;
-    font-family:inherit;
-    text-align:left;
-    width:100%;
+    display:flex;align-items:center;gap:10px;padding:9px 11px;
+    background:#fff;border:1px solid #DCE3ED;border-radius:10px;
+    margin-bottom:6px;cursor:pointer;transition:background .15s,border-color .15s,transform .1s;
+    -webkit-tap-highlight-color:transparent;font-family:inherit;text-align:left;width:100%;
   }
   .demo-cred-row:last-child{margin-bottom:0}
   .demo-cred-row:hover{background:#F5F8FD;border-color:#C9D4E3}
   .demo-cred-row:active{transform:scale(.985)}
-  .demo-cred-row:focus-visible{
-    outline:none;
-    border-color:var(--navy);
-    box-shadow:0 0 0 3px rgba(20,43,80,.12);
-  }
   .demo-role-badge{
     display:inline-flex;align-items:center;justify-content:center;
-    min-width:40px;height:22px;padding:0 7px;
-    border-radius:6px;
+    min-width:52px;height:22px;padding:0 7px;border-radius:6px;
     font-size:9.5px;font-weight:800;letter-spacing:.06em;
     text-transform:uppercase;flex:0 0 auto;
   }
   .demo-role-badge.sas{background:#E7F6EF;color:#12805C}
   .demo-role-badge.ssg{background:#FFF4E0;color:#B26A00}
   .demo-role-badge.club{background:#EAF0FF;color:#1D4ED8}
-  .demo-info{
-    flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;
-  }
-  .demo-name{
-    font-size:11.5px;font-weight:700;color:#101828;
-    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
-    display:block;
-  }
-  .demo-id{
-    font-size:10.5px;color:var(--muted);
+  .demo-role-badge.student{background:#F3EDFF;color:#6C5CE7}
+  .demo-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+  .demo-name{font-size:11.5px;font-weight:700;color:#101828;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+  .demo-id{font-size:10.5px;color:var(--muted);
+    font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;display:block}
+  .demo-pass{font-size:10px;color:var(--muted);font-weight:600;
     font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;
-    display:block;
-  }
-  .demo-pass{
-    font-size:10px;color:var(--muted);font-weight:600;
-    font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;
-    flex:0 0 auto;letter-spacing:.01em;
-  }
+    flex:0 0 auto;letter-spacing:.01em}
 </style>
 {% endblock %}
 
@@ -135,8 +93,8 @@
 
   <div style="text-align:center;margin-bottom:22px">
     <div class="brand-mark">
-      <span>EH</span>
-      <span class="dot"></span>
+      <img src="{{ url_for('static', filename='img/school_logo.png') }}"
+           alt="School logo">
     </div>
     <h1 style="font-size:22px;font-weight:800;letter-spacing:-.02em;color:var(--navy)">
       EVENTHANDLER
@@ -157,6 +115,8 @@
               :class="tab==='SSG' ? 'is-active' : ''" @click="tab='SSG'">SSG</button>
       <button type="button" role="tab"
               :class="tab==='SAS' ? 'is-active' : ''" @click="tab='SAS'">SAS</button>
+      <button type="button" role="tab"
+              :class="tab==='STUDENT' ? 'is-active' : ''" @click="tab='STUDENT'">STUDENT</button>
     </div>
 
     <form method="POST" action="{{ url_for('auth.login') }}">
@@ -185,7 +145,6 @@
     </a>
   </div>
 
-  <!-- ───── Demo credentials reference ───── -->
   <div class="demo-creds" aria-label="Demo accounts">
     <div class="demo-creds-head">
       <span class="demo-creds-dot"></span>
@@ -194,8 +153,7 @@
     </div>
 
     <button type="button" class="demo-cred-row"
-            data-fill="ADMIN-001" data-pass="password123" data-role="SAS"
-            aria-label="Fill SAS credentials">
+            data-fill="ADMIN-001" data-pass="password123" data-role="SAS">
       <span class="demo-role-badge sas">SAS</span>
       <span class="demo-info">
         <span class="demo-name">Alex Morgan</span>
@@ -205,8 +163,7 @@
     </button>
 
     <button type="button" class="demo-cred-row"
-            data-fill="SSG-001" data-pass="password123" data-role="SSG"
-            aria-label="Fill SSG credentials">
+            data-fill="SSG-001" data-pass="password123" data-role="SSG">
       <span class="demo-role-badge ssg">SSG</span>
       <span class="demo-info">
         <span class="demo-name">Juan Cruz</span>
@@ -216,12 +173,21 @@
     </button>
 
     <button type="button" class="demo-cred-row"
-            data-fill="CLUB-001" data-pass="password123" data-role="CLUB"
-            aria-label="Fill CLUB credentials">
+            data-fill="CLUB-001" data-pass="password123" data-role="CLUB">
       <span class="demo-role-badge club">CLUB</span>
       <span class="demo-info">
         <span class="demo-name">Nadia Rahman</span>
         <span class="demo-id">CLUB-001</span>
+      </span>
+      <span class="demo-pass">password123</span>
+    </button>
+
+    <button type="button" class="demo-cred-row"
+            data-fill="2024-0001" data-pass="password123" data-role="STUDENT">
+      <span class="demo-role-badge student">Student</span>
+      <span class="demo-info">
+        <span class="demo-name">Aria Dela Cruz</span>
+        <span class="demo-id">2024-0001</span>
       </span>
       <span class="demo-pass">password123</span>
     </button>
@@ -242,18 +208,15 @@
         var pw   = row.getAttribute('data-pass')  || 'password123';
         var role = row.getAttribute('data-role')  || '';
 
-        // Populate the fields (never blocks manual typing afterwards)
         if (sInput) sInput.value = sid;
         if (pInput) pInput.value = pw;
 
-        // Sync the cosmetic role tab (auth.py always re-validates from DB)
         if (role) {
           document.querySelectorAll('.seg-bar [role="tab"]').forEach(function (tab) {
             if (tab.textContent.trim() === role) tab.click();
           });
         }
 
-        // Brief gold pulse so the autofill is visible
         [sInput, pInput].forEach(function (el) {
           if (!el) return;
           el.style.transition = 'box-shadow .25s';

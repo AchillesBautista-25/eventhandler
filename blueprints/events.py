@@ -20,8 +20,8 @@ bp = Blueprint("events", __name__)
 # ---------------------------------------------------------------------------
 
 ALLOWED_UPLOAD_EXT = {".pdf", ".doc", ".docx", ".xls", ".xlsx", ".jpg", ".jpeg", ".png"}
-MAX_FILE_BYTES = 10 * 1024 * 1024      # 10 MB per file (matches capstone spec)
-MAX_FILES = 10                          # hard cap per submission
+MAX_FILE_BYTES = 10 * 1024 * 1024
+MAX_FILES = 10
 
 
 def _allowed_upload(filename: str) -> bool:
@@ -29,39 +29,28 @@ def _allowed_upload(filename: str) -> bool:
 
 
 def _save_uploads(files, event_id: int):
-    """
-    Save one or more FileStorage items into static/uploads/proposals/<event_id>/.
-    Returns a list of metadata dicts (name / stored / size / url).
-    Silently skips any file that is empty, disallowed, or too large.
-    """
     if not files:
         return []
-
     base_dir = os.path.join(
         current_app.root_path, "static", "uploads", "proposals", str(event_id)
     )
     os.makedirs(base_dir, exist_ok=True)
-
     saved = []
     for f in files[:MAX_FILES]:
         if not f or not f.filename:
             continue
         if not _allowed_upload(f.filename):
             continue
-
         safe_name = secure_filename(f.filename)
         if not safe_name:
             continue
-
         stored_name = f"{uuid.uuid4().hex[:10]}_{safe_name}"
         dest = os.path.join(base_dir, stored_name)
         f.save(dest)
-
         size = os.path.getsize(dest)
         if size > MAX_FILE_BYTES:
             os.remove(dest)
             continue
-
         saved.append({
             "name": f.filename,
             "stored": stored_name,
@@ -71,13 +60,21 @@ def _save_uploads(files, event_id: int):
                 filename=f"uploads/proposals/{event_id}/{stored_name}",
             ),
         })
-
     return saved
 
 
 # ---------------------------------------------------------------------------
-# Buckets helper
+# Attendance management helpers
 # ---------------------------------------------------------------------------
+
+def _can_manage_attendance(ev):
+    """SSG + SAS can manage any event; CLUB only their own."""
+    if current_user.role in ("SSG", "SAS"):
+        return True
+    if current_user.role == "CLUB" and ev.organizer_id == current_user.id:
+        return True
+    return False
+
 
 def _count_ssg_buckets(events):
     today = date.today()
@@ -105,11 +102,9 @@ def list_events():
     status_filter = request.args.get("status")
     view_filter = request.args.get("filter")
 
-    # ---- SSG: Event Management ----
     if current_user.role == "SSG":
         all_approved = (
-            Event.query
-            .filter_by(status="APPROVED")
+            Event.query.filter_by(status="APPROVED")
             .order_by(Event.event_date.desc())
             .all()
         )
@@ -117,17 +112,14 @@ def list_events():
 
         if view_filter and view_filter != "all":
             if view_filter == "upcoming":
-                all_approved = [
-                    e for e in all_approved if e.event_date and e.event_date > today
-                ]
+                all_approved = [e for e in all_approved
+                                if e.event_date and e.event_date > today]
             elif view_filter == "ongoing":
-                all_approved = [
-                    e for e in all_approved if e.event_date == today
-                ]
+                all_approved = [e for e in all_approved
+                                if e.event_date == today]
             elif view_filter == "completed":
-                all_approved = [
-                    e for e in all_approved if e.event_date and e.event_date < today
-                ]
+                all_approved = [e for e in all_approved
+                                if e.event_date and e.event_date < today]
 
         return render_template(
             "events_ssg.html",
@@ -138,7 +130,6 @@ def list_events():
             ssg_completed=ssg_completed,
         )
 
-    # ---- CLUB / SAS ----
     if current_user.role == "CLUB":
         q = Event.query.filter(
             (Event.status == "APPROVED") | (Event.organizer_id == current_user.id)
@@ -171,8 +162,7 @@ def list_events():
 @role_required("SSG", "CLUB")
 def proposals_list():
     events = (
-        Event.query
-        .filter_by(organizer_id=current_user.id)
+        Event.query.filter_by(organizer_id=current_user.id)
         .order_by(Event.created_at.desc())
         .all()
     )
@@ -199,8 +189,7 @@ def proposals_list():
 @role_required("SSG", "CLUB", "SAS")
 def attendance_hub():
     events = (
-        Event.query
-        .filter_by(status="APPROVED")
+        Event.query.filter_by(status="APPROVED")
         .order_by(Event.event_date.desc())
         .all()
     )
@@ -218,7 +207,7 @@ def attendance_hub():
 
 
 # ---------------------------------------------------------------------------
-# Create proposal (GET form / POST submit)
+# Create proposal
 # ---------------------------------------------------------------------------
 
 @bp.route("/new", methods=["GET"])
@@ -233,8 +222,6 @@ def create_proposal_form():
 @role_required("CLUB", "SSG", "SAS")
 def create_event():
     try:
-        # Unified field names (snake_case); fallbacks cover the SSG mockup's
-        # camelCase names in case a dev posts from the standalone HTML.
         title = (
             request.form.get("title")
             or request.form.get("eventTitle")
@@ -301,7 +288,7 @@ def create_event():
             status="PENDING_SSG",
         )
         db.session.add(ev)
-        db.session.flush()  # materialize ev.id before saving uploads
+        db.session.flush()
 
         files = (
             request.files.getlist("attachments")
@@ -312,10 +299,7 @@ def create_event():
             ev.set_attachments(saved)
 
         db.session.commit()
-        flash(
-            f"\u201c{ev.title}\u201d submitted for review.",
-            "success",
-        )
+        flash(f"\u201c{ev.title}\u201d submitted for review.", "success")
 
         if current_user.role == "SSG":
             return redirect(url_for("events.proposals_list"))
@@ -348,16 +332,18 @@ def details(eid):
         attendance_present=present,
         attendance_late=late,
         expected_count=ev.expected_count,
+        can_manage_attendance=_can_manage_attendance(ev),
         today=date.today(),
     )
 
 
 # ---------------------------------------------------------------------------
-# Event attendance
+# Event attendance (read-only list)
 # ---------------------------------------------------------------------------
 
 @bp.route("/<int:eid>/attendance")
 @login_required
+@role_required("CLUB", "SSG", "SAS")
 def attendance(eid):
     ev = db.session.get(Event, eid) or abort(404)
     if ev.status != "APPROVED":
@@ -368,11 +354,7 @@ def attendance(eid):
     total = len(logs)
     present = sum(1 for l in logs if l.status == "PRESENT")
     late = sum(1 for l in logs if l.status == "LATE")
-
-    # Present rate among checked-in students (works even without expected_count)
     rate = round((present / total) * 100, 1) if total else 0.0
-
-    # Present-vs-expected rate, only when expected_count is set
     rate_expected = (
         round((present / max(ev.expected_count, 1)) * 100, 1)
         if ev.expected_count else None
@@ -392,14 +374,118 @@ def attendance(eid):
 
 
 # ---------------------------------------------------------------------------
-# QR scanner
+# PR6: Attendance Station (replaces QR scanner)
 # ---------------------------------------------------------------------------
 
-@bp.route("/<int:eid>/scanner")
+@bp.route("/<int:eid>/station")
 @login_required
-def scanner(eid):
+@role_required("CLUB", "SSG", "SAS")
+def station(eid):
     ev = db.session.get(Event, eid) or abort(404)
+    if not _can_manage_attendance(ev):
+        abort(403)
     if ev.status != "APPROVED":
-        flash("Only approved events accept attendance.", "warning")
+        flash("Only approved events have an attendance station.", "warning")
         return redirect(url_for("events.list_events"))
-    return render_template("scanner.html", event=ev, logs=ev.attendance_logs)
+
+    logs = list(ev.attendance_logs)
+    logs.sort(key=lambda l: (l.time_in or datetime.min), reverse=True)
+    ok, reason = ev.attendance_is_open
+
+    return render_template(
+        "attendance_station.html",
+        event=ev,
+        logs=logs,
+        attendance_is_open=ok,
+        attendance_reason=reason,
+        today=date.today(),
+    )
+
+
+@bp.route("/<int:eid>/state", methods=["POST"])
+@login_required
+@role_required("CLUB", "SSG", "SAS")
+def attendance_state(eid):
+    ev = db.session.get(Event, eid) or abort(404)
+    if not _can_manage_attendance(ev):
+        abort(403)
+
+    new_state = (request.form.get("state") or "").upper()
+    if new_state not in ("AUTO", "OPEN", "CLOSED"):
+        flash("Invalid attendance state.", "error")
+        return redirect(url_for("events.station", eid=ev.id))
+
+    ev.attendance_state = new_state
+    # When opening early, pin the window so AUTO resumes sensibly later
+    if new_state == "OPEN" and not ev.attendance_open_at:
+        ev.attendance_open_at = datetime.now()
+    db.session.commit()
+    flash(f"Attendance state set to {ev.attendance_state_label}.", "success")
+    return redirect(url_for("events.station", eid=ev.id))
+
+
+@bp.route("/<int:eid>/attendance/settings", methods=["GET", "POST"])
+@login_required
+@role_required("CLUB", "SSG", "SAS")
+def attendance_settings(eid):
+    ev = db.session.get(Event, eid) or abort(404)
+    if not _can_manage_attendance(ev):
+        abort(403)
+
+    if request.method == "POST":
+        try:
+            open_at_s = (request.form.get("attendance_open_at") or "").strip()
+            close_at_s = (request.form.get("attendance_close_at") or "").strip()
+            ev.attendance_open_at = (
+                datetime.strptime(open_at_s, "%Y-%m-%dT%H:%M") if open_at_s else None
+            )
+            ev.attendance_close_at = (
+                datetime.strptime(close_at_s, "%Y-%m-%dT%H:%M") if close_at_s else None
+            )
+
+            if ev.attendance_open_at and ev.attendance_close_at:
+                if ev.attendance_open_at >= ev.attendance_close_at:
+                    raise ValueError(
+                        "Attendance close time must be after open time."
+                    )
+
+            lat_raw = (request.form.get("geofence_lat") or "").strip()
+            lng_raw = (request.form.get("geofence_lng") or "").strip()
+
+            if lat_raw and lng_raw:
+                lat = float(lat_raw)
+                lng = float(lng_raw)
+                if not (-90 <= lat <= 90):
+                    raise ValueError("Latitude must be between -90 and 90.")
+                if not (-180 <= lng <= 180):
+                    raise ValueError("Longitude must be between -180 and 180.")
+                ev.geofence_lat = lat
+                ev.geofence_lng = lng
+            else:
+                ev.geofence_lat = None
+                ev.geofence_lng = None
+
+            radius_raw = (request.form.get("geofence_radius_m") or "").strip()
+            if radius_raw:
+                ev.geofence_radius_m = max(10, min(50_000, int(radius_raw)))
+            else:
+                ev.geofence_radius_m = 100
+
+            ev.geofence_label = (
+                (request.form.get("geofence_label") or "").strip() or None
+            )
+
+            db.session.commit()
+            flash("Attendance settings saved.", "success")
+
+        except (ValueError, TypeError) as exc:
+            db.session.rollback()
+            flash(f"Invalid settings: {exc}", "error")
+
+        return redirect(url_for("events.attendance_settings", eid=ev.id))
+
+    return render_template(
+        "attendance_settings.html",
+        event=ev,
+        today=date.today(),
+    )
