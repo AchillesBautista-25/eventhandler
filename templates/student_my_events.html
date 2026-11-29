@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+{% block title %}My Events · EVENTHANDLER{% endblock %}
+{% block content %}
+
+<header class="app-header">
+  <div class="header-row">
+    <div>
+      <p class="header-title">My Events</p>
+      <p class="header-sub">
+        {{ upcoming|length }} upcoming · {{ completed|length }} completed
+      </p>
+    </div>
+    <a href="{{ url_for('auth.logout') }}" class="icon-btn" title="Sign out">
+      <i data-lucide="log-out" class="icon"></i>
+    </a>
+  </div>
+</header>
+
+<main class="app-main">
+
+  <!-- Tabs -->
+  {% set active = request.args.get('tab', 'upcoming') %}
+  <div style="display:flex;gap:4px;background:#E8EDF5;border-radius:14px;
+              padding:4px;margin-bottom:14px">
+    <a href="{{ url_for('student.my_events', tab='upcoming') }}"
+       class="btn btn-xs {% if active == 'upcoming' %}btn-primary{% else %}btn-ghost{% endif %}"
+       style="flex:1">Upcoming · {{ upcoming|length }}</a>
+    <a href="{{ url_for('student.my_events', tab='completed') }}"
+       class="btn btn-xs {% if active == 'completed' %}btn-primary{% else %}btn-ghost{% endif %}"
+       style="flex:1">Completed · {{ completed|length }}</a>
+    <a href="{{ url_for('student.my_events', tab='cancelled') }}"
+       class="btn btn-xs {% if active == 'cancelled' %}btn-primary{% else %}btn-ghost{% endif %}"
+       style="flex:1">Cancelled</a>
+  </div>
+
+  {% if active == 'upcoming' %}
+    {% if not upcoming %}
+      <div class="card card-pad" style="text-align:center;padding:32px 16px">
+        <i data-lucide="calendar" style="width:32px;height:32px;
+           color:#B6C0CE;display:block;margin:0 auto 8px"></i>
+        <p class="row-title">No upcoming registrations</p>
+        <p class="row-sub" style="margin-bottom:12px">
+          Register for an event from Explore.
+        </p>
+        <a href="{{ url_for('student.explore') }}" class="btn btn-primary btn-sm">
+          <i data-lucide="compass"></i> Explore
+        </a>
+      </div>
+    {% else %}
+      {% for reg in upcoming %}
+        {% set ev = reg.event %}
+        {% set is_today = (ev.event_date == today) %}
+        <div class="card card-pad" style="margin-bottom:10px;
+             {% if is_today %}border-color:#F0DFB8{% endif %}">
+          <div style="display:flex;align-items:flex-start;gap:11px">
+            <div style="flex:0 0 auto;width:46px;height:50px;border-radius:12px;
+                        background:{% if is_today %}#FDF4E2{% else %}#F2F6FC{% endif %};
+                        display:flex;flex-direction:column;align-items:center;
+                        justify-content:center;line-height:1">
+              <strong style="font-size:16.5px;font-weight:800;
+                             color:{% if is_today %}#B98310{% else %}var(--navy){% endif %}">
+                {{ ev.event_date.strftime('%d') }}
+              </strong>
+              <span style="font-size:8.5px;font-weight:700;color:#8C99AC;
+                           letter-spacing:.6px;margin-top:3px">
+                {{ ev.event_date.strftime('%b').upper() }}
+              </span>
+            </div>
+            <div style="flex:1;min-width:0">
+              <p class="row-title" style="font-size:13.5px">{{ ev.title }}</p>
+              <p class="row-sub" style="margin-top:4px;display:inline-flex;
+                 align-items:center;gap:4px">
+                <i data-lucide="clock" style="width:11px;height:11px"></i>
+                {{ ev.start_time.strftime('%I:%M %p').lstrip('0') if ev.start_time }}
+                · {{ ev.venue or 'Venue TBA' }}
+              </p>
+            </div>
+            <span class="badge approved" style="flex:0 0 auto;font-size:9px">
+              Registered
+            </span>
+          </div>
+
+          <div class="divider"></div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;
+                      gap:8px">
+            <span style="font-size:10px;font-weight:600;color:var(--muted);
+                         display:inline-flex;align-items:center;gap:5px">
+              <i data-lucide="shield-check" style="width:12px;height:12px"></i>
+              Check-in opens near start time
+            </span>
+            <div style="display:flex;gap:6px">
+              <form method="POST"
+                    action="{{ url_for('student.cancel', eid=ev.id) }}"
+                    style="margin:0">
+                <button type="submit" class="btn btn-xs btn-ghost"
+                        onclick="return confirm('Cancel your registration?')">
+                  Cancel
+                </button>
+              </form>
+              <a href="{{ url_for('student.attendance') }}"
+                 class="btn btn-xs btn-primary">
+                Ticket <i data-lucide="chevron-right"></i>
+              </a>
+            </div>
+          </div>
+        </div>
+      {% endfor %}
+    {% endif %}
+
+  {% elif active == 'completed' %}
+    {% if not completed %}
+      <div class="card card-pad" style="text-align:center;padding:32px 16px">
+        <p class="row-sub">No completed events yet.</p>
+      </div>
+    {% else %}
+      {% for reg in completed %}
+        {% set ev = reg.event %}
+        <div class="card card-pad" style="display:flex;align-items:center;gap:11px;
+             margin-bottom:10px">
+          <div class="avatar sm" style="background:var(--ok-bg);color:var(--ok)">
+            <i data-lucide="check" style="width:14px;height:14px"></i>
+          </div>
+          <div style="flex:1;min-width:0">
+            <p class="row-title">{{ ev.title }}</p>
+            <p class="row-sub">
+              {{ ev.event_date.strftime('%b %d, %Y') if ev.event_date }}
+              · {{ ev.venue or '' }}
+            </p>
+          </div>
+          <span class="badge approved" style="font-size:9px">Attended</span>
+        </div>
+      {% endfor %}
+    {% endif %}
+
+  {% else %}
+    {% if not cancelled %}
+      <div class="card card-pad" style="text-align:center;padding:32px 16px">
+        <p class="row-sub">No cancelled registrations.</p>
+      </div>
+    {% else %}
+      {% for reg in cancelled %}
+        {% set ev = reg.event %}
+        <div class="card card-pad" style="display:flex;align-items:center;gap:11px;
+             margin-bottom:10px">
+          <div class="avatar sm" style="background:var(--rej-bg);color:var(--rej)">
+            <i data-lucide="x" style="width:14px;height:14px"></i>
+          </div>
+          <div style="flex:1;min-width:0">
+            <p class="row-title">{{ ev.title }}</p>
+            <p class="row-sub">
+              {{ ev.event_date.strftime('%b %d, %Y') if ev.event_date }}
+            </p>
+          </div>
+          <span class="badge rejected" style="font-size:9px">Cancelled</span>
+        </div>
+      {% endfor %}
+    {% endif %}
+  {% endif %}
+
+</main>
+{% endblock %}

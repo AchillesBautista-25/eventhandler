@@ -1,0 +1,204 @@
+{% extends "base.html" %}
+{% block title %}Attendance Station · {{ event.title }}{% endblock %}
+{% block content %}
+
+<header class="app-header">
+  <div class="header-row">
+    <div style="display:flex;align-items:center;gap:10px;min-width:0">
+      <a href="{{ url_for('events.details', eid=event.id) }}"
+         class="icon-btn" aria-label="Back to event details">
+        <i data-lucide="chevron-left" class="icon"></i>
+      </a>
+      <div style="min-width:0">
+        <p class="header-title" style="font-size:15px">Attendance Station</p>
+        <p class="header-sub">
+          {{ event.title[:28] }}{% if event.title|length > 28 %}…{% endif %}
+        </p>
+      </div>
+    </div>
+    <a href="{{ url_for('events.attendance_settings', eid=event.id) }}"
+       class="icon-btn" title="Settings" aria-label="Settings">
+      <i data-lucide="settings" class="icon"></i>
+    </a>
+  </div>
+</header>
+
+<main class="app-main">
+
+  <!-- Status card -->
+  <div class="card card-pad"
+       style="margin-bottom:14px;{% if attendance_is_open %}border-color:#C8EAD7;background:#F2FBF7{% else %}border-color:#F6C9C4;background:#FEF6F5{% endif %}">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
+      <div style="min-width:0;flex:1">
+        <p class="row-sub" style="text-transform:uppercase;letter-spacing:.06em;font-weight:700">
+          Current state
+        </p>
+        <p style="font-size:16px;font-weight:800;margin-top:4px;
+                  color:{% if attendance_is_open %}var(--ok){% else %}var(--rej){% endif %}">
+          {{ 'OPEN' if attendance_is_open else 'CLOSED' }}
+        </p>
+        <p class="row-sub" style="margin-top:6px;line-height:1.5">
+          {{ attendance_reason }}
+        </p>
+      </div>
+      <span class="badge {% if attendance_is_open %}approved{% else %}rejected{% endif %}"
+            style="flex:0 0 auto">
+        <span class="dot"></span>
+        {{ event.attendance_state_label }}
+      </span>
+    </div>
+
+    <div class="divider"></div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+      <div>
+        <p class="row-sub" style="font-size:9px;font-weight:700;letter-spacing:.06em">
+          WINDOW OPENS
+        </p>
+        <p class="row-title" style="font-size:11.5px;margin-top:3px">
+          {% if event.attendance_window_start %}
+            {{ event.attendance_window_start.strftime('%b %d · %I:%M %p').lstrip('0') }}
+          {% else %}—{% endif %}
+        </p>
+      </div>
+      <div>
+        <p class="row-sub" style="font-size:9px;font-weight:700;letter-spacing:.06em">
+          WINDOW CLOSES
+        </p>
+        <p class="row-title" style="font-size:11.5px;margin-top:3px">
+          {% if event.attendance_window_end %}
+            {{ event.attendance_window_end.strftime('%b %d · %I:%M %p').lstrip('0') }}
+          {% else %}—{% endif %}
+        </p>
+      </div>
+    </div>
+
+    <div style="margin-top:10px">
+      <p class="row-sub" style="font-size:9px;font-weight:700;letter-spacing:.06em">
+        GEOFENCE
+      </p>
+      <p class="row-title" style="font-size:11.5px;margin-top:3px">
+        {% if event.geofence_lat and event.geofence_lng %}
+          {{ event.geofence_label or 'Custom zone' }}
+          · {{ event.geofence_radius_m }} m
+        {% else %}
+          Not configured · students can check in from anywhere
+        {% endif %}
+      </p>
+    </div>
+
+    <!-- Override buttons -->
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:12px">
+      <form method="POST" action="{{ url_for('events.attendance_state', eid=event.id) }}"
+            style="margin:0">
+        <input type="hidden" name="state" value="OPEN">
+        <button class="btn btn-sm btn-block"
+                style="background:var(--ok-bg);color:var(--ok);border-color:#C8EAD7"
+                {% if event.attendance_state == 'OPEN' %}disabled{% endif %}>
+          <i data-lucide="play"></i> Start
+        </button>
+      </form>
+      <form method="POST" action="{{ url_for('events.attendance_state', eid=event.id) }}"
+            style="margin:0">
+        <input type="hidden" name="state" value="CLOSED">
+        <button class="btn btn-sm btn-block btn-danger"
+                {% if event.attendance_state == 'CLOSED' %}disabled{% endif %}>
+          <i data-lucide="square"></i> End
+        </button>
+      </form>
+      <form method="POST" action="{{ url_for('events.attendance_state', eid=event.id) }}"
+            style="margin:0">
+        <input type="hidden" name="state" value="AUTO">
+        <button class="btn btn-sm btn-block btn-ghost"
+                {% if event.attendance_state == 'AUTO' %}disabled{% endif %}>
+          <i data-lucide="clock"></i> Auto
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Manual check-in -->
+  <div class="section-head">
+    <h2 class="section-title">Manual Check-In</h2>
+    <span class="row-sub">For walk-ins / issues</span>
+  </div>
+
+  <div class="card card-pad" style="margin-bottom:14px">
+    <form id="manualForm" style="display:flex;gap:8px">
+      <input id="manualId" class="input" placeholder="Student ID (e.g. 2024-0001)"
+             autocomplete="off" autocapitalize="characters" style="flex:1">
+      <button type="submit" class="btn btn-primary btn-sm" style="flex:0 0 auto">
+        Check In
+      </button>
+    </form>
+    <div id="resultBox"
+         style="display:none;margin-top:12px;padding:12px;
+                border-radius:12px;font-size:12px;font-weight:600;line-height:1.4"></div>
+  </div>
+
+  <!-- Check-in log -->
+  <div class="section-head">
+    <h2 class="section-title">Check-in Log</h2>
+    <span id="logCount" class="row-sub">{{ logs|length }} total</span>
+  </div>
+
+  <div id="logList" class="card card-pad" style="margin-bottom:14px">
+    {% if not logs %}
+      <div style="text-align:center;padding:22px 12px">
+        <i data-lucide="users" style="width:32px;height:32px;
+           color:#B6C0CE;display:block;margin:0 auto 8px"></i>
+        <p class="row-sub">No check-ins yet.</p>
+      </div>
+    {% else %}
+      {% for l in logs %}
+      <div class="list-row">
+        <div class="avatar sm">
+          {{ l.student.initials if l.student else '?' }}
+        </div>
+        <div style="flex:1;min-width:0">
+          <p class="row-title" style="font-size:12.5px">
+            {{ l.student.full_name if l.student else 'Unknown' }}
+          </p>
+          <p class="row-sub" style="display:inline-flex;align-items:center;gap:6px">
+            {{ l.student.school_id if l.student else '—' }}
+            {% if l.verification_source == 'FACE+GEO' %}
+              · <i data-lucide="scan-face" style="width:10px;height:10px"></i>
+              <i data-lucide="map-pin" style="width:10px;height:10px"></i>
+            {% elif l.verification_source == 'FACE' %}
+              · <i data-lucide="scan-face" style="width:10px;height:10px"></i>
+            {% elif l.verification_source == 'OFFICER' %}
+              · officer
+            {% endif %}
+          </p>
+        </div>
+        <div style="text-align:right;flex:0 0 auto">
+          <p style="font-size:10.5px;color:var(--muted);font-weight:600">
+            {{ l.time_in.strftime('%I:%M %p').lstrip('0') if l.time_in else '—' }}
+          </p>
+          <span class="badge {% if l.status == 'LATE' %}pending{% else %}approved{% endif %}"
+                style="margin-top:3px">
+            {{ l.status|title }}
+          </span>
+        </div>
+      </div>
+      {% endfor %}
+    {% endif %}
+  </div>
+
+  <div style="display:flex;gap:8px;margin-top:4px">
+    <a href="{{ url_for('events.details', eid=event.id) }}"
+       class="btn btn-outline" style="flex:1">
+      <i data-lucide="chevron-left"></i> Event
+    </a>
+    <a href="{{ url_for('events.attendance', eid=event.id) }}"
+       class="btn btn-primary" style="flex:1">
+      <i data-lucide="clipboard-check"></i> Records
+    </a>
+  </div>
+
+</main>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/attendance_station.js') }}"></script>
+{% endblock %}

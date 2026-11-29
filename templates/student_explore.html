@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% block title %}Explore · EVENTHANDLER{% endblock %}
+{% block content %}
+
+<header class="app-header">
+  <div class="header-row">
+    <div>
+      <p class="header-title">Explore Events</p>
+      <p class="header-sub">Discover activities happening around campus</p>
+    </div>
+    <a href="{{ url_for('auth.logout') }}" class="icon-btn" title="Sign out">
+      <i data-lucide="log-out" class="icon"></i>
+    </a>
+  </div>
+</header>
+
+<main class="app-main">
+
+  <!-- Search -->
+  <form method="GET" action="{{ url_for('student.explore') }}"
+        class="card card-pad" style="display:flex;align-items:center;gap:10px;
+               padding:0 14px;margin-bottom:12px">
+    <i data-lucide="search" style="width:16px;height:16px;color:#8C99AC"></i>
+    <input type="search" name="q" value="{{ search_q }}"
+           placeholder="Search events, venues, or clubs"
+           style="flex:1;height:46px;border:0;outline:0;background:transparent;
+                  font-family:inherit;font-size:13px;color:var(--navy)">
+    {% if search_q or active_cat != 'all' %}
+      <a href="{{ url_for('student.explore') }}"
+         style="font-size:11px;font-weight:700;color:var(--muted);
+                text-decoration:none">Clear</a>
+    {% endif %}
+  </form>
+
+  <!-- Category chips -->
+  {% set cats = [('all', 'All'), ('academic', 'Academic'),
+                 ('sports & recreation', 'Sports'),
+                 ('cultural & arts', 'Arts'),
+                 ('leadership training', 'Leadership'),
+                 ('community outreach', 'Outreach')] %}
+  <div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;
+              margin-bottom:12px" class="no-sb">
+    {% for key, label in cats %}
+      <a href="{{ url_for('student.explore', cat=key, q=search_q) }}"
+         class="btn btn-xs {% if active_cat == key %}btn-primary{% else %}btn-ghost{% endif %}"
+         style="flex:0 0 auto">{{ label }}</a>
+    {% endfor %}
+  </div>
+
+  <!-- Results -->
+  <div class="section-head">
+    <h2 class="section-title">This week</h2>
+    <span class="row-sub">{{ events|length }} event{{ 's' if events|length != 1 else '' }}</span>
+  </div>
+
+  {% if not events %}
+    <div class="card card-pad" style="text-align:center;padding:32px 16px">
+      <i data-lucide="search-x" style="width:32px;height:32px;color:#B6C0CE;
+         display:block;margin:0 auto 10px"></i>
+      <p class="row-title">No events match your search</p>
+      <p class="row-sub">Try a different keyword or category.</p>
+    </div>
+  {% else %}
+    {% for ev in events %}
+      <div class="card" style="overflow:hidden;margin-bottom:14px">
+        <div style="height:96px;background:linear-gradient(135deg,#1B3A6B,#142B50);
+                    position:relative">
+          <div class="scrim"></div>
+          <span class="badge gold" style="position:absolute;top:10px;left:10px;
+                font-size:9px">
+            {{ ev.category or 'Event' }}
+          </span>
+          <div style="position:absolute;top:10px;right:10px;background:var(--gold);
+                      color:#2A1C00;border-radius:9px;padding:4px 8px;
+                      display:flex;flex-direction:column;align-items:center;
+                      line-height:1">
+            <strong style="font-size:13px;font-weight:800">
+              {{ ev.event_date.strftime('%d') if ev.event_date }}
+            </strong>
+            <span style="font-size:7.5px;font-weight:800;letter-spacing:.6em;
+                         margin-top:2px">
+              {{ ev.event_date.strftime('%b').upper() if ev.event_date }}
+            </span>
+          </div>
+        </div>
+        <div style="padding:12px 14px">
+          <p class="row-title" style="font-size:14px">{{ ev.title }}</p>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:7px">
+            {% if ev.start_time %}
+            <span class="row-sub" style="display:inline-flex;align-items:center;gap:4px">
+              <i data-lucide="clock" style="width:12px;height:12px"></i>
+              {{ ev.start_time.strftime('%I:%M %p').lstrip('0') }}
+            </span>
+            {% endif %}
+            <span class="row-sub" style="display:inline-flex;align-items:center;gap:4px">
+              <i data-lucide="map-pin" style="width:12px;height:12px"></i>
+              {{ ev.venue or 'Venue TBA' }}
+            </span>
+          </div>
+
+          <div class="divider"></div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+            <span style="font-size:10.5px;font-weight:600;color:var(--muted)">
+              {{ ev.registrations|length }} registered
+            </span>
+            {% if ev.id in my_reg_ids %}
+              <span class="badge approved" style="font-size:9.5px">
+                <span class="dot"></span>Registered
+              </span>
+            {% else %}
+              <form method="POST"
+                    action="{{ url_for('student.register', eid=ev.id) }}"
+                    style="margin:0">
+                <button type="submit" class="btn btn-sm btn-primary">
+                  <i data-lucide="plus"></i> Register
+                </button>
+              </form>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    {% endfor %}
+  {% endif %}
+
+</main>
+{% endblock %}

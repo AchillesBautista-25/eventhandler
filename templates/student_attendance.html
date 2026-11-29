@@ -1,0 +1,252 @@
+{% extends "base.html" %}
+{% block title %}Attendance · EVENTHANDLER{% endblock %}
+{% block content %}
+
+<header class="app-header">
+  <div class="header-row">
+    <div>
+      <p class="header-title">Attendance</p>
+      <p class="header-sub">Face + location verification</p>
+    </div>
+    <a href="{{ url_for('auth.logout') }}" class="icon-btn" title="Sign out">
+      <i data-lucide="log-out" class="icon"></i>
+    </a>
+  </div>
+</header>
+
+<main class="app-main">
+
+  {% for reg in today_registrations %}
+    {% set ev = reg.event %}
+    {% set already = ev.id in checked_in_ids %}
+    {% set window_ok, window_reason = ev.attendance_is_open %}
+
+    <div class="card card-pad" style="margin-bottom:14px;
+         {% if already %}border-color:#C8EAD7;background:#F2FBF7{% endif %}">
+
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
+        <div style="min-width:0;flex:1">
+          <p class="row-title" style="font-size:14px">{{ ev.title }}</p>
+          <p class="row-sub" style="margin-top:4px;display:inline-flex;align-items:center;gap:4px">
+            <i data-lucide="clock" style="width:11px;height:11px"></i>
+            {{ ev.start_time.strftime('%I:%M %p').lstrip('0') if ev.start_time }} –
+            {{ ev.end_time.strftime('%I:%M %p').lstrip('0') if ev.end_time }}
+            · {{ ev.venue or 'Venue TBA' }}
+          </p>
+        </div>
+        <span class="badge {% if already %}approved{% elif window_ok %}gold{% else %}neutral{% endif %}"
+              style="flex:0 0 auto;font-size:9px">
+          {% if already %}Checked in
+          {% elif window_ok %}Ready
+          {% else %}Closed{% endif %}
+        </span>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="list-row" style="padding:8px 0;border-bottom:0">
+        <div class="avatar sm" style="background:var(--gold-soft);color:#8A6410">
+          <i data-lucide="scan-face" style="width:14px;height:14px"></i>
+        </div>
+        <div style="flex:1;min-width:0">
+          <p class="row-title" style="font-size:11.5px">Face Recognition</p>
+          <p class="row-sub">
+            {% if already %}Identity confirmed
+            {% else %}Live camera capture
+            {% endif %}
+          </p>
+        </div>
+        <span class="badge {% if already %}approved{% else %}neutral{% endif %}"
+              style="font-size:9px">
+          {% if already %}Verified{% else %}Pending{% endif %}
+        </span>
+      </div>
+
+      <div class="list-row" style="padding:8px 0;border-bottom:0">
+        <div class="avatar sm" style="background:#EAF0FF;color:#1D4ED8">
+          <i data-lucide="map-pin" style="width:14px;height:14px"></i>
+        </div>
+        <div style="flex:1;min-width:0">
+          <p class="row-title" style="font-size:11.5px">Location</p>
+          <p class="row-sub">
+            {% if ev.geofence_lat %}
+              Within {{ ev.geofence_radius_m }} m of
+              {{ ev.geofence_label or 'the venue' }}
+            {% else %}
+              Anywhere (no geofence configured)
+            {% endif %}
+          </p>
+        </div>
+        <span class="badge {% if already %}approved{% else %}neutral{% endif %}"
+              style="font-size:9px">
+          {% if already %}Verified{% else %}Pending{% endif %}
+        </span>
+      </div>
+
+      {% if already %}
+        <button type="button" class="btn btn-block" disabled
+                style="background:var(--ok);color:#fff;margin-top:8px">
+          <i data-lucide="check-circle"></i> Attendance Verified
+        </button>
+      {% elif not window_ok %}
+        <div style="margin-top:10px;padding:10px 12px;border-radius:10px;
+                    background:var(--pend-bg);color:var(--pend);
+                    font-size:11.5px;font-weight:600;line-height:1.4">
+          {{ window_reason }}
+        </div>
+      {% else %}
+        <button type="button" class="btn btn-primary btn-block" style="margin-top:8px"
+                data-verify-event="{{ ev.id }}"
+                data-verify-title="{{ ev.title }}"
+                data-geofence-radius="{{ ev.geofence_radius_m or 0 }}"
+                data-geofence-label="{{ ev.geofence_label or '' }}">
+          <i data-lucide="shield-check"></i> Verify Attendance
+        </button>
+      {% endif %}
+    </div>
+  {% else %}
+    <div class="card card-pad" style="text-align:center;padding:32px 16px;margin-bottom:14px">
+      <i data-lucide="calendar-x" style="width:32px;height:32px;color:#B6C0CE;
+         display:block;margin:0 auto 10px"></i>
+      <p class="row-title" style="font-size:13px">No events today</p>
+      <p class="row-sub">Your registered events happening today will appear here.</p>
+    </div>
+  {% endfor %}
+
+  <!-- Stats -->
+  <div class="card card-pad" style="display:flex;align-items:center;gap:16px;margin-bottom:14px">
+    <div style="position:relative;width:78px;height:78px;flex:0 0 auto">
+      <svg viewBox="0 0 78 78" style="width:100%;height:100%;transform:rotate(-90deg)">
+        <circle cx="39" cy="39" r="32" fill="none" stroke="#EEF2F8" stroke-width="8"/>
+        <circle cx="39" cy="39" r="32" fill="none" stroke="#E5AD32"
+                stroke-width="8" stroke-linecap="round"
+                stroke-dasharray="201"
+                stroke-dashoffset="{{ (201 - (stats.rate / 100 * 201))|round|int }}"/>
+      </svg>
+      <div style="position:absolute;inset:0;display:flex;flex-direction:column;
+                  align-items:center;justify-content:center;line-height:1">
+        <strong style="font-size:17px;font-weight:800;color:var(--navy)">{{ stats.rate }}%</strong>
+        <span style="font-size:8px;font-weight:600;color:#93A0B2;
+                     margin-top:3px;letter-spacing:.3em;text-transform:uppercase">Rate</span>
+      </div>
+    </div>
+    <div style="flex:1;min-width:0">
+      <p style="font-size:12.5px;font-weight:700">Attendance at a glance</p>
+      <p class="row-sub" style="margin-top:3px">Keep showing up — you're doing great.</p>
+      <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
+        <span class="badge approved" style="font-size:9px"><b>{{ stats.attended }}</b> attended</span>
+        <span class="badge neutral" style="font-size:9px"><b>{{ stats.missed }}</b> missed</span>
+        <span class="badge gold" style="font-size:9px"><b>{{ stats.upcoming }}</b> upcoming</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Recent history -->
+  <div class="section-head">
+    <h2 class="section-title">Recent history</h2>
+    <span class="row-sub">This semester</span>
+  </div>
+
+  {% if not recent_history %}
+    <div class="card card-pad" style="text-align:center;padding:24px 16px">
+      <p class="row-sub">No check-in history yet.</p>
+    </div>
+  {% else %}
+    {% for log in recent_history %}
+      {% set ev = log.event %}
+      <div class="card card-pad" style="display:flex;align-items:center;gap:11px;margin-bottom:10px">
+        <div class="avatar sm" style="background:var(--ok-bg);color:var(--ok)">
+          <i data-lucide="check" style="width:14px;height:14px"></i>
+        </div>
+        <div style="flex:1;min-width:0">
+          <p class="row-title">{{ ev.title }}</p>
+          <p class="row-sub">
+            {{ ev.event_date.strftime('%b %d') if ev.event_date }} · {{ ev.venue or '' }}
+          </p>
+        </div>
+        <span class="badge approved" style="font-size:9px">Present</span>
+      </div>
+    {% endfor %}
+  {% endif %}
+
+</main>
+
+<!-- ══════════════ Verify modal ══════════════ -->
+<div class="sheet-backdrop bottom" id="verifyModal" role="dialog" aria-modal="true">
+  <div class="sheet">
+    <div class="sheet-grab"></div>
+
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+      <div>
+        <h3 style="font-size:15px;font-weight:800">Verify Attendance</h3>
+        <p class="row-sub" id="vEventTitle">—</p>
+      </div>
+      <button id="vClose" class="icon-btn light" aria-label="Close" type="button">
+        <i data-lucide="x" class="icon"></i>
+      </button>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- Step 1 · Face -->
+    <div id="vStep1">
+      <p class="row-sub" style="margin-bottom:8px">
+        <b>Step 1 of 2:</b> Capture your face. Center your face in the circle and tap capture.
+      </p>
+      <div style="position:relative;width:200px;height:200px;margin:0 auto;
+                  border-radius:50%;overflow:hidden;background:#F2F6FC;
+                  border:3px dashed #C9D6E6">
+        <video id="vVideo" autoplay playsinline muted
+               style="width:100%;height:100%;object-fit:cover;display:none"></video>
+        <canvas id="vCanvas" width="320" height="240" style="display:none"></canvas>
+        <img id="vSnapshot" style="width:100%;height:100%;object-fit:cover;display:none">
+        <div id="vPlaceholder"
+             style="position:absolute;inset:0;display:grid;place-items:center;color:#93A0B2">
+          <div style="text-align:center">
+            <i data-lucide="scan-face" style="width:56px;height:56px;
+               display:block;margin:0 auto 6px;opacity:.6"></i>
+            <p style="font-size:10.5px;font-weight:600">Camera preview</p>
+          </div>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:14px">
+        <button type="button" id="vStartCam" class="btn btn-ghost btn-sm" style="flex:1">
+          <i data-lucide="camera"></i> Start Camera
+        </button>
+        <button type="button" id="vCapture" class="btn btn-primary btn-sm" style="flex:1" disabled>
+          <i data-lucide="scan-line"></i> Capture
+        </button>
+      </div>
+      <p id="vCamError" class="help" style="color:var(--rej);text-align:center;margin-top:8px;display:none"></p>
+    </div>
+
+    <!-- Step 2 · Location + submit -->
+    <div id="vStep2" style="display:none">
+      <p class="row-sub" style="margin-bottom:8px">
+        <b>Step 2 of 2:</b> Enable location to verify you're within the venue.
+      </p>
+      <div id="vGeoInfo" style="padding:10px 12px;border-radius:10px;background:#EAF0FF;
+                color:#1D4ED8;font-size:11.5px;font-weight:600;line-height:1.4">
+        Requesting your location…
+      </div>
+      <div style="display:flex;gap:8px;margin-top:12px">
+        <button type="button" id="vRetryGeo" class="btn btn-ghost btn-sm" style="flex:1">
+          <i data-lucide="refresh-cw"></i> Retry Location
+        </button>
+        <button type="button" id="vSubmit" class="btn btn-primary btn-sm" style="flex:1" disabled>
+          <i data-lucide="check-circle"></i> Submit Check-In
+        </button>
+      </div>
+    </div>
+
+    <!-- Result -->
+    <div id="vResult" style="display:none;margin-top:12px;padding:12px;
+         border-radius:12px;font-size:12px;font-weight:600;line-height:1.5"></div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/face_geo.js') }}"></script>
+{% endblock %}

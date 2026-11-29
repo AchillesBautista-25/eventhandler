@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+{% block title %}Attendance Settings · {{ event.title }}{% endblock %}
+{% block content %}
+
+<header class="app-header">
+  <div class="header-row">
+    <div style="display:flex;align-items:center;gap:10px;min-width:0">
+      <a href="{{ url_for('events.station', eid=event.id) }}"
+         class="icon-btn" aria-label="Back to station">
+        <i data-lucide="chevron-left" class="icon"></i>
+      </a>
+      <div style="min-width:0">
+        <p class="header-title" style="font-size:15px">Attendance Settings</p>
+        <p class="header-sub">
+          {{ event.title[:26] }}{% if event.title|length > 26 %}…{% endif %}
+        </p>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="app-main">
+
+  <form method="POST" action="{{ url_for('events.attendance_settings', eid=event.id) }}">
+
+    <!-- Window -->
+    <div class="section-head">
+      <h2 class="section-title">Attendance Window</h2>
+    </div>
+    <div class="card card-pad" style="margin-bottom:14px">
+      <p class="row-sub" style="margin-bottom:12px;line-height:1.5">
+        Leave both blank to fall back to the event's scheduled start/end times.
+        "Auto" state uses this window; "Open"/"Closed" overrides it.
+      </p>
+
+      <div class="field">
+        <label class="label" for="attendance_open_at">Opens at</label>
+        <input class="input" id="attendance_open_at" name="attendance_open_at"
+               type="datetime-local"
+               value="{{ event.attendance_open_at.strftime('%Y-%m-%dT%H:%M') if event.attendance_open_at else '' }}">
+      </div>
+      <div class="field">
+        <label class="label" for="attendance_close_at">Closes at</label>
+        <input class="input" id="attendance_close_at" name="attendance_close_at"
+               type="datetime-local"
+               value="{{ event.attendance_close_at.strftime('%Y-%m-%dT%H:%M') if event.attendance_close_at else '' }}">
+      </div>
+    </div>
+
+    <!-- Geofence -->
+    <div class="section-head">
+      <h2 class="section-title">Geofence</h2>
+      <span class="badge {% if event.geofence_lat %}info{% else %}neutral{% endif %}">
+        {% if event.geofence_lat %}Active{% else %}Off{% endif %}
+      </span>
+    </div>
+    <div class="card card-pad" style="margin-bottom:14px">
+      <p class="row-sub" style="margin-bottom:12px;line-height:1.5">
+        When set, students must be within this radius of the center coordinates
+        for their check-in to be accepted. Leave blank to disable.
+      </p>
+
+      <div class="field">
+        <label class="label" for="geofence_label">Location label</label>
+        <input class="input" id="geofence_label" name="geofence_label"
+               placeholder="e.g. OMSC Main Campus — Main Auditorium"
+               value="{{ event.geofence_label or '' }}">
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <div class="field">
+          <label class="label" for="geofence_lat">Latitude</label>
+          <input class="input" id="geofence_lat" name="geofence_lat"
+                 type="number" step="0.000001" inputmode="decimal"
+                 placeholder="13.223600"
+                 value="{{ event.geofence_lat if event.geofence_lat is not none else '' }}">
+        </div>
+        <div class="field">
+          <label class="label" for="geofence_lng">Longitude</label>
+          <input class="input" id="geofence_lng" name="geofence_lng"
+                 type="number" step="0.000001" inputmode="decimal"
+                 placeholder="120.595700"
+                 value="{{ event.geofence_lng if event.geofence_lng is not none else '' }}">
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="label" for="geofence_radius_m">Radius (meters)</label>
+        <input class="input" id="geofence_radius_m" name="geofence_radius_m"
+               type="number" min="10" max="50000" inputmode="numeric"
+               value="{{ event.geofence_radius_m or 100 }}">
+        <p class="help">10 – 50,000 m. Typical campus zone: 100 – 500 m.</p>
+      </div>
+
+      <button type="button" id="useMyLocation"
+              class="btn btn-ghost btn-sm btn-block" style="margin-top:4px">
+        <i data-lucide="map-pin"></i> Use my current location
+      </button>
+      <p id="geoStatus" class="help" style="text-align:center;margin-top:6px"></p>
+
+      <button type="button" id="clearGeofence"
+              class="btn btn-outline btn-sm btn-block" style="margin-top:8px">
+        <i data-lucide="x"></i> Clear geofence
+      </button>
+    </div>
+
+    <button type="submit" class="btn btn-primary btn-block">
+      <i data-lucide="save"></i> Save Settings
+    </button>
+
+  </form>
+
+</main>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var latIn  = document.getElementById('geofence_lat');
+  var lngIn  = document.getElementById('geofence_lng');
+  var useBtn = document.getElementById('useMyLocation');
+  var clrBtn = document.getElementById('clearGeofence');
+  var status = document.getElementById('geoStatus');
+
+  function setStatus(msg, ok) {
+    status.textContent = msg;
+    status.style.color = ok ? 'var(--ok)' : 'var(--rej)';
+  }
+
+  if (useBtn) {
+    useBtn.addEventListener('click', function () {
+      if (!navigator.geolocation) {
+        setStatus('Geolocation is not available in this browser.', false);
+        return;
+      }
+      setStatus('Reading your location…', true);
+      navigator.geolocation.getCurrentPosition(
+        function (pos) {
+          latIn.value = pos.coords.latitude.toFixed(6);
+          lngIn.value = pos.coords.longitude.toFixed(6);
+          setStatus('Location captured (±' + Math.round(pos.coords.accuracy) + ' m).', true);
+        },
+        function (err) {
+          setStatus('Location error: ' + err.message, false);
+        },
+        { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
+      );
+    });
+  }
+
+  if (clrBtn) {
+    clrBtn.addEventListener('click', function () {
+      latIn.value = '';
+      lngIn.value = '';
+      setStatus('Geofence cleared — save to apply.', true);
+    });
+  }
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,14 @@
+ app.py                       |   2 [32m+[m
+ blueprints/attendance.py     |  17 [32m+++[m[31m-[m
+ blueprints/auth.py           |  18 [32m++[m[31m--[m
+ blueprints/dashboard.py      |   5 [32m++[m
+ blueprints/events.py         | 186 [32m+++++++++++++++++++++++++++[m[31m-----------[m
+ models.py                    | 110 [32m++++++++++++++++++++[m[31m---[m
+ seed.py                      | 209 [32m++++++++++++++++++++++[m[31m---------------------[m
+ templates/_tabbar.html       | 126 [32m+++++++++++++++[m[31m-----------[m
+ templates/attendance.html    |  10 [32m+[m[31m--[m
+ templates/base.html          |  12 [32m++[m[31m-[m
+ templates/event_details.html |  82 [32m++++++++[m[31m---------[m
+ templates/events.html        |   2 [32m+[m[31m-[m
+ templates/login.html         | 153 [32m++++++++++++[m[31m-------------------[m
+ 13 files changed, 561 insertions(+), 371 deletions(-)
