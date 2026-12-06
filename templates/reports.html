@@ -132,7 +132,11 @@
           <div style="flex:1;min-width:0">
             <p class="row-title">{{ s.event.title }}</p>
             <p class="row-sub">
-              {{ s.total }} attendees · {{ s.present }} present / {{ s.late }} late
+              {{ s.total }} attended ·
+              {{ s.present }} present / {{ s.late }} late ·
+              <span style="color:var(--rej);font-weight:700">
+                {{ s.absent }} absent
+              </span>
             </p>
           </div>
           <span class="badge {% if s.total > 15 %}approved{% elif s.total > 5 %}info{% else %}pending{% endif %}">
@@ -167,6 +171,26 @@
         </div>
         <div style="flex:1;min-width:0">
           <p class="row-title">Event calendar export</p>
+          <p class="row-sub">XLSX · generated now</p>
+        </div>
+        <i data-lucide="download" class="chev"></i>
+      </a>
+      <a href="{{ url_for('reports.export_absent_csv') }}" class="list-row tap">
+        <div class="avatar sm" style="background:#FDECEA;color:#B42318">
+          <i data-lucide="user-x" style="width:15px;height:15px"></i>
+        </div>
+        <div style="flex:1;min-width:0">
+          <p class="row-title">Did Not Attend / Sanction List</p>
+          <p class="row-sub">CSV · generated now</p>
+        </div>
+        <i data-lucide="download" class="chev"></i>
+      </a>
+      <a href="{{ url_for('reports.export_absent_xlsx') }}" class="list-row tap">
+        <div class="avatar sm" style="background:#FDECEA;color:#B42318">
+          <i data-lucide="user-x" style="width:15px;height:15px"></i>
+        </div>
+        <div style="flex:1;min-width:0">
+          <p class="row-title">Did Not Attend / Sanction List</p>
           <p class="row-sub">XLSX · generated now</p>
         </div>
         <i data-lucide="download" class="chev"></i>

@@ -43,11 +43,9 @@ def create_app():
         from flask_login import current_user
         from models import Event
         pending = 0
-        if current_user.is_authenticated:
-            if current_user.role == "SSG":
-                pending = Event.query.filter_by(status="PENDING_SSG").count()
-            elif current_user.role == "SAS":
-                pending = Event.query.filter_by(status="PENDING_SAS").count()
+        # Approvals badge is SSG-only (SAS is monitoring-only)
+        if current_user.is_authenticated and current_user.role == "SSG":
+            pending = Event.query.filter_by(status="PENDING_SSG").count()
         return {"pending_badge": pending}
 
     @app.errorhandler(403)
@@ -63,8 +61,54 @@ def create_app():
     return app
 
 
+def _migrate_users_schema(app):
+    """
+    Idempotent in-place migration for student sign-up columns on `users`.
+
+    Runs BEFORE init_db(app) so seed_db() never queries a column that
+    hasn't been added yet on an existing SQLite database.
+    """
+    from sqlalchemy import text, inspect
+    with app.app_context():
+        try:
+            insp = inspect(db.engine)
+            tables = set(insp.get_table_names())
+
+            # Fresh DB — table doesn't exist yet; create_all() in init_db()
+            # will create it with all columns already present.
+            if "users" not in tables:
+                return
+
+            cols = {c["name"] for c in insp.get_columns("users")}
+            new_cols = {
+                "age": "INTEGER",
+                "birthday": "DATE",
+                "place_of_birth": "VARCHAR(200)",
+                "face_photo_path": "VARCHAR(255)",
+                "id_front_path": "VARCHAR(255)",
+                "id_back_path": "VARCHAR(255)",
+                "cor_file_path": "VARCHAR(255)",
+            }
+            for name, col_type in new_cols.items():
+                if name not in cols:
+                    with db.engine.begin() as conn:
+                        conn.execute(
+                            text(f"ALTER TABLE users ADD COLUMN {name} {col_type}")
+                        )
+        except Exception as exc:
+            print(f"[users-migration] {exc}")
+
+
 app = create_app()
+
+# Run users migration BEFORE seeding, so seed_db() never hits a missing column.
+_migrate_users_schema(app)
+
+# init_db() additionally re-runs a broader _migrate_schema() (users/events/
+# attendance_logs) right after create_all() and before seed_db() — both
+# helpers are idempotent, so running them twice is harmless.
 init_db(app)
+
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=app.config["PORT"], debug=True)

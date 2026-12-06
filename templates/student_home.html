@@ -23,7 +23,7 @@
 
 <main class="app-main">
 
-  <!-- Next up -->
+  <!-- Next up (hero card — kept unchanged) -->
   {% if next_registration %}
     {% set ev = next_registration.event %}
     {% set is_today = (ev.event_date == today) %}
@@ -91,7 +91,7 @@
     </div>
   {% endif %}
 
-  <!-- Quick actions -->
+  <!-- Quick actions (kept unchanged) -->
   <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:16px">
     <a href="{{ url_for('student.explore') }}" class="card card-pad"
        style="text-align:center;text-decoration:none;color:inherit;padding:12px 4px">
@@ -127,52 +127,84 @@
     </a>
   </div>
 
-  <!-- Upcoming events -->
+  <!-- This week: single featured event card (mirrors student_explore.html) -->
   <div class="section-head">
-    <h2 class="section-title">Upcoming for you</h2>
-    <a href="{{ url_for('student.explore') }}" class="section-link">
-      See all <i data-lucide="chevron-right" style="width:14px;height:14px"></i>
-    </a>
+    <h2 class="section-title">This week</h2>
+    <span class="row-sub">
+      {% if featured_event %}1 event{% else %}0 events{% endif %}
+    </span>
   </div>
 
-  {% if not upcoming_registrations %}
-    <div class="card card-pad" style="text-align:center;padding:24px 16px">
-      <p class="row-sub">
-        You haven't registered for any upcoming events yet.
-      </p>
+  {% if not featured_event %}
+    <div class="card card-pad" style="text-align:center;padding:32px 16px">
+      <i data-lucide="search-x" style="width:32px;height:32px;color:#B6C0CE;
+         display:block;margin:0 auto 10px"></i>
+      <p class="row-title">No events scheduled this week</p>
+      <p class="row-sub">Check back soon or browse all upcoming events.</p>
     </div>
   {% else %}
-    {% for reg in upcoming_registrations %}
-      {% set ev = reg.event %}
-      <a href="{{ url_for('student.my_events') }}" class="card card-pad"
-         style="display:flex;align-items:center;gap:12px;margin-bottom:10px;
-                text-decoration:none;color:inherit">
-        <div style="flex:0 0 auto;width:48px;height:52px;border-radius:13px;
-                    background:#F2F6FC;display:flex;flex-direction:column;
-                    align-items:center;justify-content:center;line-height:1">
-          <strong style="font-size:17px;font-weight:800;color:var(--navy)">
-            {{ ev.event_date.strftime('%d') }}
+    {% set ev = featured_event %}
+    <div class="card" style="overflow:hidden;margin-bottom:14px">
+      <div style="height:96px;background:linear-gradient(135deg,#1B3A6B,#142B50);
+                  position:relative">
+        <div class="scrim"></div>
+        <span class="badge gold" style="position:absolute;top:10px;left:10px;
+              font-size:9px">
+          {{ ev.category or 'Event' }}
+        </span>
+        <div style="position:absolute;top:10px;right:10px;background:var(--gold);
+                    color:#2A1C00;border-radius:9px;padding:4px 8px;
+                    display:flex;flex-direction:column;align-items:center;
+                    line-height:1">
+          <strong style="font-size:13px;font-weight:800">
+            {{ ev.event_date.strftime('%d') if ev.event_date }}
           </strong>
-          <span style="font-size:9px;font-weight:700;color:#8C99AC;
-                       letter-spacing:.6px;margin-top:4px">
-            {{ ev.event_date.strftime('%b').upper() }}
+          <span style="font-size:7.5px;font-weight:800;letter-spacing:.6em;
+                       margin-top:2px">
+            {{ ev.event_date.strftime('%b').upper() if ev.event_date }}
           </span>
         </div>
-        <div style="flex:1;min-width:0">
-          <p class="row-title">{{ ev.title }}</p>
-          <p class="row-sub" style="margin-top:4px;display:inline-flex;
-             align-items:center;gap:4px">
-            <i data-lucide="clock" style="width:11px;height:11px"></i>
-            {{ ev.start_time.strftime('%I:%M %p').lstrip('0') if ev.start_time }}
-            · {{ ev.venue or 'Venue TBA' }}
-          </p>
+      </div>
+      <div style="padding:12px 14px">
+        <p class="row-title" style="font-size:14px">{{ ev.title }}</p>
+        <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:7px">
+          {% if ev.start_time %}
+          <span class="row-sub" style="display:inline-flex;align-items:center;gap:4px">
+            <i data-lucide="clock" style="width:12px;height:12px"></i>
+            {{ ev.start_time.strftime('%I:%M %p').lstrip('0') }}
+          </span>
+          {% endif %}
+          <span class="row-sub" style="display:inline-flex;align-items:center;gap:4px">
+            <i data-lucide="map-pin" style="width:12px;height:12px"></i>
+            {{ ev.venue or 'Venue TBA' }}
+          </span>
         </div>
-        <i data-lucide="chevron-right" class="chev"></i>
-      </a>
-    {% endfor %}
+
+        <div class="divider"></div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+          <span style="font-size:10.5px;font-weight:600;color:var(--muted)">
+            {{ featured_registration_count }} registered
+          </span>
+          {% if featured_is_registered %}
+            <span class="badge approved" style="font-size:9.5px">
+              <span class="dot"></span>Registered
+            </span>
+          {% else %}
+            <form method="POST"
+                  action="{{ url_for('student.register', eid=ev.id) }}"
+                  style="margin:0">
+              <button type="submit" class="btn btn-sm btn-primary">
+                <i data-lucide="plus"></i> Register
+              </button>
+            </form>
+          {% endif %}
+        </div>
+      </div>
+    </div>
   {% endif %}
 
-  <!-- Tip -->
+  <!-- Tip (kept unchanged) -->
   <div class="card card-pad" style="background:#FFF7E6;border-color:#F5DFB0;
        display:flex;gap:10px;align-items:flex-start;margin-top:6px">
     <i data-lucide="lightbulb" style="width:17px;height:17px;color:#B26A00;

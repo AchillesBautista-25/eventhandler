@@ -19,9 +19,72 @@ DEMO_USERS = [
 ]
 
 
+def _migrate_schema():
+    """
+    Idempotent in-place migration for ALL model additions.
+
+    Runs inside init_db() right after create_all() and BEFORE seed_db(),
+    so seed queries never hit a missing column on an existing SQLite DB.
+
+    Fresh DBs: create_all() already creates all columns → all ALTERs are no-ops.
+    Existing DBs: adds only the missing columns below.
+    """
+    from sqlalchemy import text, inspect
+    try:
+        insp = inspect(db.engine)
+        tables = set(insp.get_table_names())
+
+        # ---- users table ----
+        if "users" in tables:
+            cols = {c["name"] for c in insp.get_columns("users")}
+            user_cols = {
+                "age": "INTEGER",
+                "birthday": "DATE",
+                "place_of_birth": "VARCHAR(200)",
+                "face_photo_path": "VARCHAR(255)",
+                "id_front_path": "VARCHAR(255)",
+                "id_back_path": "VARCHAR(255)",
+                "cor_file_path": "VARCHAR(255)",
+            }
+            for name, col_type in user_cols.items():
+                if name not in cols:
+                    with db.engine.begin() as conn:
+                        conn.execute(
+                            text(f"ALTER TABLE users ADD COLUMN {name} {col_type}")
+                        )
+
+        # ---- events table ----
+        if "events" in tables:
+            cols = {c["name"] for c in insp.get_columns("events")}
+            if "end_date" not in cols:
+                with db.engine.begin() as conn:
+                    conn.execute(
+                        text("ALTER TABLE events ADD COLUMN end_date DATE")
+                    )
+
+        # ---- attendance_logs table ----
+        if "attendance_logs" in tables:
+            cols = {c["name"] for c in insp.get_columns("attendance_logs")}
+            if "attendance_date" not in cols:
+                with db.engine.begin() as conn:
+                    conn.execute(
+                        text("ALTER TABLE attendance_logs ADD COLUMN attendance_date DATE")
+                    )
+            if "sub_event_id" not in cols:
+                with db.engine.begin() as conn:
+                    conn.execute(
+                        text("ALTER TABLE attendance_logs ADD COLUMN sub_event_id INTEGER")
+                    )
+
+    except Exception as exc:
+        # Never block startup on migration failures — log and continue.
+        print(f"[schema-migrate] {exc}")
+
+
 def init_db(app):
     with app.app_context():
         db.create_all()
+        _migrate_schema()   # Runs BEFORE seed_db so seed queries are safe
         seed_db()
 
 
@@ -209,6 +272,7 @@ def seed_db():
                 )
                 db.session.add(AttendanceLog(
                     event_id=ev.id, student_id=s.id, time_in=base,
+                    attendance_date=ev.event_date,
                     status="LATE" if i > 2 else "PRESENT",
                     verified_by=ev.organizer_id,
                     verification_source="OFFICER",
@@ -245,4 +309,5 @@ if __name__ == "__main__":
 
     with app.app_context():
         db.create_all()
+        _migrate_schema()
         seed_db()

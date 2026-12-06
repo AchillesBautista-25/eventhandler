@@ -1,5 +1,27 @@
 {% extends "base.html" %}
 {% block title %}New Proposal · EVENTHANDLER{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<style>
+  .leaflet-container { border-radius: 14px; font-family: inherit; }
+  .geo-map { width:100%; height:200px; border-radius:14px; border:1px solid var(--line); }
+  .geo-tools { display:grid; grid-template-columns:1fr auto; gap:8px; margin-top:8px; }
+  .geo-hint { font-size:10.5px; color:var(--muted); margin-top:6px; line-height:1.5; }
+  .sub-event-card {
+    border:1px dashed #D0D7E2; border-radius:14px; padding:12px;
+    margin-bottom:12px; background:#FAFBFD; position:relative;
+  }
+  .sub-event-card .se-remove {
+    position:absolute; top:8px; right:8px;
+    width:28px; height:28px; border-radius:9px; border:0;
+    background:#FDECEA; color:#B42318; cursor:pointer;
+    display:grid; place-items:center;
+  }
+  .se-head { font-size:12px; font-weight:700; color:var(--navy); margin-bottom:10px; }
+</style>
+{% endblock %}
+
 {% block content %}
 
 <header class="app-header">
@@ -45,6 +67,13 @@
         action="{{ url_for('events.create_event') }}"
         enctype="multipart/form-data" novalidate>
 
+    <!-- Hidden fields populated by JS -->
+    <input type="hidden" name="geofence_lat" id="hf_geo_lat" value="">
+    <input type="hidden" name="geofence_lng" id="hf_geo_lng" value="">
+    <input type="hidden" name="geofence_radius_m" id="hf_geo_radius" value="100">
+    <input type="hidden" name="geofence_label" id="hf_geo_label" value="">
+    <input type="hidden" name="sub_events_json" id="hf_sub_events" value="[]">
+
     <!-- 1 · Event information -->
     <div class="section-head">
       <h2 class="section-title">1 · Event Information</h2>
@@ -55,7 +84,7 @@
         <label class="label" for="title">Event Title <span class="req">*</span></label>
         <input id="title" name="title" class="input" type="text"
                required minlength="6"
-               placeholder="e.g. SSG General Assembly: Student Rights & Welfare"
+               placeholder="e.g. Siglakas 2026: Campus Sports Festival"
                value="{{ request.form.get('title', '') }}">
         <p class="help">At least 6 characters.</p>
       </div>
@@ -71,9 +100,7 @@
                          'Sports & Recreation', 'Cultural & Arts', 'Community Outreach',
                          'Environmental', 'Health & Wellness'] %}
             <option value="{{ opt }}"
-              {% if request.form.get('category') == opt %}selected{% endif %}>
-              {{ opt }}
-            </option>
+              {% if request.form.get('category') == opt %}selected{% endif %}>{{ opt }}</option>
           {% endfor %}
         </select>
       </div>
@@ -83,15 +110,14 @@
         <label class="label" for="description">Event Description <span class="req">*</span></label>
         <textarea id="description" name="description" class="textarea"
                   required minlength="20"
-                  placeholder="Describe the purpose of the event and what will happen during the activity.">{{ request.form.get('description', '') }}</textarea>
+                  placeholder="Describe the purpose of the event.">{{ request.form.get('description', '') }}</textarea>
       </div>
 
       {% if current_user.role == 'SSG' %}
       <div class="field">
         <label class="label" for="objectives">Event Objectives <span class="req">*</span></label>
         <textarea id="objectives" name="objectives" class="textarea" required
-                  placeholder="1. To orient students on their rights and welfare&#10;2. To strengthen student participation in governance">{{ request.form.get('objectives', '') }}</textarea>
-        <p class="help">List the objectives — one per line.</p>
+                  placeholder="1. To …&#10;2. To …">{{ request.form.get('objectives', '') }}</textarea>
       </div>
       {% endif %}
 
@@ -100,13 +126,21 @@
     <!-- 2 · Schedule & venue -->
     <div class="section-head">
       <h2 class="section-title">2 · Schedule &amp; Venue</h2>
+      <span class="badge neutral">Multi-day supported</span>
     </div>
     <div class="card card-pad" style="margin-bottom:14px">
 
       <div class="field">
-        <label class="label" for="event_date">Event Date <span class="req">*</span></label>
+        <label class="label" for="event_date">Start Date <span class="req">*</span></label>
         <input id="event_date" name="event_date" class="input" type="date" required
                value="{{ request.form.get('event_date', '') }}">
+      </div>
+
+      <div class="field">
+        <label class="label" for="end_date">End Date <span style="color:var(--muted);font-weight:600">(optional)</span></label>
+        <input id="end_date" name="end_date" class="input" type="date"
+               value="{{ request.form.get('end_date', '') }}">
+        <p class="help">Leave blank for a single-day event.</p>
       </div>
 
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
@@ -129,6 +163,20 @@
                value="{{ request.form.get('venue', '') }}">
       </div>
 
+      <!-- Main-venue geofence picker -->
+      <div class="field" style="margin-bottom:0">
+        <label class="label">Venue Geofence <span style="color:var(--muted);font-weight:600">(optional)</span></label>
+        <div id="mainGeoMap" class="geo-map"></div>
+        <div class="geo-tools">
+          <input type="range" id="mainGeoRadius" min="30" max="500" step="10" value="100"
+                 style="width:100%;accent-color:#142B50">
+          <span style="font-size:11.5px;font-weight:700;color:var(--navy);min-width:56px;text-align:right">
+            <span id="mainGeoRadiusVal">100</span> m
+          </span>
+        </div>
+        <p class="geo-hint">Tap the map to set the check-in zone. Drag the marker to refine. Default 100 m.</p>
+      </div>
+
     </div>
 
     <!-- 3 · Participants & budget -->
@@ -147,9 +195,7 @@
                          'SSG Officers', 'Organization Presidents & Representatives',
                          'Students & Faculty', 'Community / Barangay Residents'] %}
             <option value="{{ opt }}"
-              {% if request.form.get('target_audience') == opt %}selected{% endif %}>
-              {{ opt }}
-            </option>
+              {% if request.form.get('target_audience') == opt %}selected{% endif %}>{{ opt }}</option>
           {% endfor %}
         </select>
       </div>
@@ -158,42 +204,53 @@
         <div class="field">
           <label class="label" for="expected_count">Expected No.</label>
           <input id="expected_count" name="expected_count" class="input"
-                 type="number" min="0" inputmode="numeric"
-                 placeholder="850"
+                 type="number" min="0" inputmode="numeric" placeholder="850"
                  value="{{ request.form.get('expected_count', '') }}">
         </div>
         <div class="field">
           <label class="label" for="budget">Proposed Budget <span class="req">*</span></label>
           <input id="budget" name="budget" class="input" type="number" min="0"
-                 step="0.01" inputmode="decimal" required
-                 placeholder="48500"
+                 step="0.01" inputmode="decimal" required placeholder="48500"
                  value="{{ request.form.get('budget', '') }}">
         </div>
       </div>
-      <p class="help" style="margin-top:-4px;margin-bottom:12px">
-        Enter the total amount in Philippine pesos (₱).
-      </p>
 
       <div class="field" style="margin-bottom:0">
         <label class="label" for="organizer_display">Event Organizer</label>
         <input id="organizer_display" class="input" type="text" readonly
                value="{{ current_user.organization_name or current_user.full_name }}">
-        <p class="help">Set from your profile — SSG Executive Board, Club name, etc.</p>
       </div>
 
     </div>
 
-    <!-- 4 · Supporting documents -->
+    <!-- 4 · Sub-Events / Parallel Venues -->
     <div class="section-head">
-      <h2 class="section-title">4 · Supporting Documents</h2>
+      <h2 class="section-title">4 · Sub-Events / Venues</h2>
       <span class="badge neutral">Optional</span>
     </div>
     <div class="card card-pad" style="margin-bottom:14px">
+      <p class="help" style="margin-bottom:10px">
+        Add multiple parallel games / sessions across different campus venues.
+        Students can check in at <b>any</b> assigned sub-event on that day.
+      </p>
 
+      <div id="subEventsList"></div>
+
+      <button type="button" id="addSubEventBtn"
+              class="btn btn-outline btn-block btn-sm" style="height:40px">
+        <i data-lucide="plus"></i> Add Sub-Event / Venue
+      </button>
+    </div>
+
+    <!-- 5 · Supporting documents -->
+    <div class="section-head">
+      <h2 class="section-title">5 · Supporting Documents</h2>
+      <span class="badge neutral">Optional</span>
+    </div>
+    <div class="card card-pad" style="margin-bottom:14px">
       <label for="attachments" class="btn btn-outline btn-block"
              style="cursor:pointer;margin-bottom:10px">
-        <i data-lucide="upload"></i>
-        Upload documents
+        <i data-lucide="upload"></i> Upload documents
       </label>
       <input id="attachments" name="attachments" type="file" multiple
              accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png"
@@ -201,14 +258,12 @@
       <p class="help" style="text-align:center">
         PDF, DOCX, XLSX or JPG · max 10 MB each · up to 10 files
       </p>
-
       <div id="fileList" style="margin-top:12px"></div>
-
     </div>
 
-    <!-- 5 · Certify -->
+    <!-- 6 · Certify -->
     <div class="section-head">
-      <h2 class="section-title">5 · Review &amp; Certify</h2>
+      <h2 class="section-title">6 · Review &amp; Certify</h2>
     </div>
     <div class="card card-pad" style="margin-bottom:14px">
       <div style="display:flex;gap:10px;align-items:flex-start">
@@ -220,17 +275,11 @@
           {{ 'SSG President and Adviser' if current_user.role == 'SSG' else 'Club Adviser' }}.
         </label>
       </div>
-      <p class="help" style="margin-top:10px">
-        Once submitted, the proposal is locked for editing while it is reviewed.
-      </p>
     </div>
 
-    <!-- Submit -->
     <div style="display:flex;gap:8px;margin-top:6px">
       <a href="{{ url_for('events.proposals_list' if current_user.role == 'SSG' else 'events.list_events') }}"
-         class="btn btn-outline" style="flex:1">
-        Cancel
-      </a>
+         class="btn btn-outline" style="flex:1">Cancel</a>
       <button type="submit" class="btn btn-primary" style="flex:1">
         <i data-lucide="send"></i> Submit Proposal
       </button>
@@ -240,50 +289,10 @@
 
 </main>
 
-<!-- Confirm-before-submit sheet -->
-<div class="sheet-backdrop" id="confirmSubmit" role="dialog" aria-modal="true"
-     aria-labelledby="confirmTitle">
-  <div class="sheet">
-    <div class="sheet-grab"></div>
-    <div style="display:flex;gap:10px;align-items:center;margin-bottom:14px">
-      <div class="avatar" style="background:#FBF2DC;color:#8A6410">
-        <i data-lucide="clipboard-check" style="width:18px;height:18px"></i>
-      </div>
-      <div>
-        <h3 id="confirmTitle" style="font-size:15px;font-weight:800">
-          Submit this proposal?
-        </h3>
-        <p class="row-sub">You cannot edit after submitting.</p>
-      </div>
-    </div>
-
-    <div class="card card-pad" style="background:#F7F9FC;border-color:#EEF1F6;
-         margin-bottom:14px">
-      <p style="font-size:9.5px;font-weight:700;color:var(--muted);
-                letter-spacing:.06em;text-transform:uppercase">Event</p>
-      <p id="confirmTitleText" style="font-size:12.5px;font-weight:800;
-                color:var(--navy);margin-top:3px">—</p>
-      <div class="divider"></div>
-      <p class="row-sub" id="confirmDates">—</p>
-      <p class="row-sub" id="confirmVenue" style="margin-top:2px">—</p>
-    </div>
-
-    <div style="display:flex;gap:8px">
-      <button type="button" class="btn btn-ghost" style="flex:1"
-              onclick="document.getElementById('confirmSubmit').classList.remove('open')">
-        Keep Editing
-      </button>
-      <button type="button" class="btn btn-primary" style="flex:1"
-              id="confirmSubmitBtn">
-        Confirm &amp; Submit
-      </button>
-    </div>
-  </div>
-</div>
-
 {% endblock %}
 
 {% block scripts %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 (function () {
   var form     = document.getElementById('proposalForm');
@@ -291,11 +300,11 @@
   var meterBar = document.querySelector('[data-meter-bar]');
   var fileInput = document.getElementById('attachments');
   var fileList  = document.getElementById('fileList');
-  var sheet     = document.getElementById('confirmSubmit');
-  var confirmBtn = document.getElementById('confirmSubmitBtn');
   var nativeSubmitted = false;
 
-  // ---- completion meter ----
+  // ============================================================
+  // Completion meter
+  // ============================================================
   function updateMeter() {
     if (!form) return;
     var required = form.querySelectorAll('[required]');
@@ -307,36 +316,29 @@
     if (meterVal) meterVal.textContent = pct + '%';
     if (meterBar) meterBar.style.width = pct + '%';
   }
-  if (form) {
-    form.addEventListener('input', updateMeter);
-    form.addEventListener('change', updateMeter);
-    updateMeter();
-  }
+  form.addEventListener('input', updateMeter);
+  form.addEventListener('change', updateMeter);
+  updateMeter();
 
-  // ---- file preview ----
-  if (fileInput && fileList) {
-    fileInput.addEventListener('change', function () {
-      fileList.innerHTML = '';
-      var files = Array.prototype.slice.call(fileInput.files || []);
-      if (!files.length) return;
-      files.forEach(function (f) {
-        var kb = Math.max(1, Math.round(f.size / 1024));
-        var row = document.createElement('div');
-        row.className = 'list-row';
-        row.innerHTML =
-          '<div class="avatar sm" style="background:#EBF0F8;color:#142B50">' +
-            '<i data-lucide="file-text" style="width:14px;height:14px"></i>' +
-          '</div>' +
-          '<div style="flex:1;min-width:0">' +
-            '<p class="row-title" style="font-size:12px;white-space:nowrap;' +
-              'overflow:hidden;text-overflow:ellipsis">' + escapeHtml(f.name) + '</p>' +
-            '<p class="row-sub">' + kb + ' KB</p>' +
-          '</div>';
-        fileList.appendChild(row);
-      });
-      if (window.lucide) lucide.createIcons();
+  // ============================================================
+  // File preview
+  // ============================================================
+  fileInput.addEventListener('change', function () {
+    fileList.innerHTML = '';
+    Array.prototype.slice.call(fileInput.files || []).forEach(function (f) {
+      var kb = Math.max(1, Math.round(f.size / 1024));
+      var row = document.createElement('div');
+      row.className = 'list-row';
+      row.innerHTML =
+        '<div class="avatar sm" style="background:#EBF0F8;color:#142B50">' +
+          '<i data-lucide="file-text" style="width:14px;height:14px"></i></div>' +
+        '<div style="flex:1;min-width:0">' +
+          '<p class="row-title" style="font-size:12px">' + escapeHtml(f.name) + '</p>' +
+          '<p class="row-sub">' + kb + ' KB</p></div>';
+      fileList.appendChild(row);
     });
-  }
+    if (window.lucide) lucide.createIcons();
+  });
 
   function escapeHtml(s) {
     return String(s).replace(/[&<>"']/g, function (c) {
@@ -344,51 +346,194 @@
     });
   }
 
-  // ---- confirm-before-submit ----
-  function fillConfirm() {
-    var t  = document.getElementById('title');
-    var d  = document.getElementById('event_date');
-    var s  = document.getElementById('start_time');
-    var e  = document.getElementById('end_time');
-    var v  = document.getElementById('venue');
-    document.getElementById('confirmTitleText').textContent =
-      (t && t.value.trim()) || 'Untitled event';
-    document.getElementById('confirmDates').textContent =
-      (d && d.value ? d.value : 'Date TBA') +
-      ' · ' +
-      ((s && s.value) || '—') + '–' + ((e && e.value) || '—');
-    document.getElementById('confirmVenue').textContent =
-      (v && v.value.trim()) || 'Venue TBA';
+  // ============================================================
+  // Leaflet — main venue
+  // ============================================================
+  var MAIN_DEFAULT = [13.7565, 121.0583];   // fallback: Batangas City area
+  var mainMap = L.map('mainGeoMap', { zoomControl: true }).setView(MAIN_DEFAULT, 15);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; OpenStreetMap'
+  }).addTo(mainMap);
+
+  var mainMarker = null;
+  var mainCircle = null;
+
+  function setMainGeofence(lat, lng, radius) {
+    if (mainMarker) mainMap.removeLayer(mainMarker);
+    if (mainCircle) mainMap.removeLayer(mainCircle);
+
+    mainMarker = L.marker([lat, lng], { draggable: true }).addTo(mainMap);
+    mainCircle = L.circle([lat, lng], {
+      radius: radius, color: '#142B50', fillColor: '#5B5BD6',
+      fillOpacity: 0.18, weight: 2
+    }).addTo(mainMap);
+
+    mainMarker.on('dragend', function () {
+      var p = mainMarker.getLatLng();
+      mainCircle.setLatLng(p);
+      document.getElementById('hf_geo_lat').value = p.lat.toFixed(6);
+      document.getElementById('hf_geo_lng').value = p.lng.toFixed(6);
+    });
+
+    document.getElementById('hf_geo_lat').value = lat.toFixed(6);
+    document.getElementById('hf_geo_lng').value = lng.toFixed(6);
   }
 
-  if (form && sheet) {
-    form.addEventListener('submit', function (ev) {
-      if (nativeSubmitted) return;               // 2nd pass: allow real submit
-      if (!form.checkValidity()) return;         // let browser show errors
-      if (!document.getElementById('certify').checked) {
-        ev.preventDefault();
-        alert('Please certify that the information is accurate before submitting.');
-        return;
-      }
+  mainMap.on('click', function (e) {
+    var r = parseInt(document.getElementById('mainGeoRadius').value || 100);
+    setMainGeofence(e.latlng.lat, e.latlng.lng, r);
+  });
+
+  var mainRadiusSlider = document.getElementById('mainGeoRadius');
+  var mainRadiusVal = document.getElementById('mainGeoRadiusVal');
+  mainRadiusSlider.addEventListener('input', function () {
+    var r = parseInt(mainRadiusSlider.value);
+    mainRadiusVal.textContent = r;
+    document.getElementById('hf_geo_radius').value = r;
+    if (mainCircle) mainCircle.setRadius(r);
+  });
+
+  // Try to center map on user's current location
+  if (navigator.geolocation) {
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      mainMap.setView([pos.coords.latitude, pos.coords.longitude], 16);
+    }, function () {}, { timeout: 4000 });
+  }
+
+  // ============================================================
+  // Sub-events builder
+  // ============================================================
+  var subEventsList = document.getElementById('subEventsList');
+  var subEventCount = 0;
+
+  function createSubEventCard() {
+    subEventCount++;
+    var id = 'se_' + subEventCount;
+    var card = document.createElement('div');
+    card.className = 'sub-event-card';
+    card.dataset.id = id;
+    card.innerHTML =
+      '<button type="button" class="se-remove" title="Remove">' +
+        '<i data-lucide="x" style="width:14px;height:14px"></i></button>' +
+      '<p class="se-head">Sub-Event / Venue #' + subEventCount + '</p>' +
+      '<div class="field"><label class="label">Sub-Event Title</label>' +
+        '<input class="input se-title" type="text" placeholder="e.g. Basketball Finals"></div>' +
+      '<div class="field"><label class="label">Venue Name</label>' +
+        '<input class="input se-venue" type="text" placeholder="e.g. Gym A"></div>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' +
+        '<div class="field"><label class="label">Date</label>' +
+          '<input class="input se-date" type="date"></div>' +
+        '<div class="field"><label class="label">Radius (m)</label>' +
+          '<input class="input se-radius" type="number" min="30" max="500" value="100"></div>' +
+      '</div>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' +
+        '<div class="field"><label class="label">Start</label>' +
+          '<input class="input se-start" type="time"></div>' +
+        '<div class="field"><label class="label">End</label>' +
+          '<input class="input se-end" type="time"></div>' +
+      '</div>' +
+      '<div class="field" style="margin-bottom:0"><label class="label">Map Pin</label>' +
+        '<div class="se-map geo-map"></div></div>';
+
+    subEventsList.appendChild(card);
+    if (window.lucide) lucide.createIcons();
+
+    // wire remove
+    card.querySelector('.se-remove').addEventListener('click', function () {
+      card.remove();
+      syncSubEvents();
+    });
+
+    // Leaflet sub-map
+    var mapEl = card.querySelector('.se-map');
+    var subMap = L.map(mapEl, { zoomControl: false }).setView(mainMap.getCenter(), 15);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19, attribution: '&copy; OpenStreetMap'
+    }).addTo(subMap);
+
+    var subMarker = null;
+    var subCircle = null;
+    var radiusInput = card.querySelector('.se-radius');
+
+    function redraw(lat, lng) {
+      if (subMarker) subMap.removeLayer(subMarker);
+      if (subCircle) subMap.removeLayer(subCircle);
+      var r = parseInt(radiusInput.value || 100);
+      subMarker = L.marker([lat, lng], { draggable: true }).addTo(subMap);
+      subCircle = L.circle([lat, lng], {
+        radius: r, color: '#142B50', fillColor: '#5B5BD6',
+        fillOpacity: 0.18, weight: 2
+      }).addTo(subMap);
+      card.dataset.lat = lat;
+      card.dataset.lng = lng;
+      subMarker.on('dragend', function () {
+        var p = subMarker.getLatLng();
+        subCircle.setLatLng(p);
+        card.dataset.lat = p.lat;
+        card.dataset.lng = p.lng;
+      });
+    }
+
+    subMap.on('click', function (e) {
+      redraw(e.latlng.lat, e.latlng.lng);
+    });
+
+    radiusInput.addEventListener('input', function () {
+      if (subCircle) subCircle.setRadius(parseInt(radiusInput.value || 100));
+    });
+
+    // auto-redraw the map when its container is clicked while hidden
+    setTimeout(function () { subMap.invalidateSize(); }, 200);
+
+    card._subMap = subMap;
+    syncSubEvents();
+  }
+
+  document.getElementById('addSubEventBtn').addEventListener('click', function () {
+    createSubEventCard();
+  });
+
+  // ============================================================
+  // Sync sub-events into hidden JSON field
+  // ============================================================
+  function syncSubEvents() {
+    var cards = Array.prototype.slice.call(subEventsList.querySelectorAll('.sub-event-card'));
+    var payload = cards.map(function (card) {
+      return {
+        title: (card.querySelector('.se-title').value || '').trim(),
+        venue_name: (card.querySelector('.se-venue').value || '').trim(),
+        sub_date: (card.querySelector('.se-date').value || '').trim(),
+        start_time: (card.querySelector('.se-start').value || '').trim(),
+        end_time: (card.querySelector('.se-end').value || '').trim(),
+        latitude: card.dataset.lat ? parseFloat(card.dataset.lat) : null,
+        longitude: card.dataset.lng ? parseFloat(card.dataset.lng) : null,
+        geofence_radius_m: parseInt(card.querySelector('.se-radius').value || 100)
+      };
+    }).filter(function (x) { return x.title; });
+
+    document.getElementById('hf_sub_events').value = JSON.stringify(payload);
+  }
+
+  // Re-sync on any input within the sub-events list
+  subEventsList.addEventListener('input', syncSubEvents);
+
+  // ============================================================
+  // Submit
+  // ============================================================
+  form.addEventListener('submit', function (ev) {
+    if (nativeSubmitted) return;
+    if (!form.checkValidity()) return;
+    if (!document.getElementById('certify').checked) {
       ev.preventDefault();
-      fillConfirm();
-      sheet.classList.add('open');
-    });
-  }
+      alert('Please certify that the information is accurate before submitting.');
+      return;
+    }
+    syncSubEvents();   // ensure latest state
+    // let it submit natively
+    nativeSubmitted = true;
+  });
 
-  if (confirmBtn && form) {
-    confirmBtn.addEventListener('click', function () {
-      sheet.classList.remove('open');
-      nativeSubmitted = true;
-      form.submit();                              // bypasses submit event
-    });
-  }
-
-  if (sheet) {
-    sheet.addEventListener('click', function (ev) {
-      if (ev.target === sheet) sheet.classList.remove('open');
-    });
-  }
 })();
 </script>
 {% endblock %}

@@ -1,6 +1,7 @@
 from flask import (Blueprint, render_template, request, redirect,
                    url_for, flash, abort)
 from flask_login import login_required, current_user
+
 from extensions import db
 from models import User
 from utils.decorators import role_required
@@ -20,10 +21,18 @@ def index():
 @bp.route("/members")
 @login_required
 def members():
-    """Club member roster — scoped to the current user's organization."""
+    """
+    Roster visible at /settings/members.
+
+    - CLUB officers see only members of their own organization.
+    - SSG and SAS (whose organization_name is office-specific, not a
+      student org) see every user — otherwise their filter would
+      return only themselves.
+    """
     q = User.query
-    if current_user.organization_name:
+    if current_user.role == "CLUB" and current_user.organization_name:
         q = q.filter_by(organization_name=current_user.organization_name)
+
     members = q.order_by(User.full_name).all()
     return render_template("members.html", members=members)
 
@@ -48,19 +57,51 @@ def update_profile():
 @bp.route("/password", methods=["POST"])
 @login_required
 def update_password():
-    cur = request.form.get("current_password", "")
-    new = request.form.get("new_password", "")
+    """
+    Change the signed-in user's password.
 
-    if not current_user.check_password(cur):
+    Validates:
+      • current_password matches the stored hash
+      • new_password meets the minimum length (8 chars)
+      • new_password != current_password (cannot reuse the same password)
+      • confirm_password == new_password
+
+    On success: persists the new hash and flashes a confirmation.
+    """
+    current_pw = request.form.get("current_password", "")
+    new_pw = request.form.get("new_password", "")
+    confirm_pw = request.form.get("confirm_password", "")
+
+    MIN_LENGTH = 8
+
+    # ---- Validation ----
+    if not current_pw or not current_user.check_password(current_pw):
         flash("Current password is incorrect.", "error")
-    elif len(new) < 6:
-        flash("New password must be at least 6 characters.", "error")
-    else:
-        current_user.set_password(new)
-        db.session.commit()
-        flash("Password updated.", "success")
+        return redirect(url_for("settings.index") + "#change-password")
 
-    return redirect(url_for("settings.index"))
+    if len(new_pw) < MIN_LENGTH:
+        flash(
+            f"New password must be at least {MIN_LENGTH} characters.",
+            "error",
+        )
+        return redirect(url_for("settings.index") + "#change-password")
+
+    if new_pw == current_pw:
+        flash(
+            "New password must be different from the current password.",
+            "error",
+        )
+        return redirect(url_for("settings.index") + "#change-password")
+
+    if new_pw != confirm_pw:
+        flash("New passwords do not match.", "error")
+        return redirect(url_for("settings.index") + "#change-password")
+
+    # ---- Persist ----
+    current_user.set_password(new_pw)
+    db.session.commit()
+    flash("Password updated successfully.", "success")
+    return redirect(url_for("settings.index") + "#change-password")
 
 
 @bp.route("/users/<int:uid>/role", methods=["POST"])

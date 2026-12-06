@@ -27,6 +27,12 @@
     background:var(--navy);color:#fff;
     box-shadow:0 4px 10px rgba(20,43,80,.24);
   }
+  .seg-bar.auth-toggle{
+    grid-template-columns:repeat(2,1fr);
+  }
+  .seg-bar.auth-toggle > button{
+    height:38px;font-size:12px;
+  }
 
   .brand-mark{
     width:72px;height:72px;border-radius:18px;
@@ -46,6 +52,23 @@
   .divider-or{display:flex;align-items:center;gap:10px;margin:18px 0}
   .divider-or span{font-size:11px;font-weight:700;color:var(--muted);letter-spacing:.08em}
   .divider-or i{flex:1;height:1px;background:var(--line);display:block}
+
+  /* File input override — keep native control readable */
+  input.input[type="file"]{
+    height:auto;
+    padding:10px 12px;
+    line-height:1.3;
+    font-size:12px;
+  }
+
+  .signup-note{
+    background:#FFF7E6;border:1px solid #F5DFB0;
+    border-radius:12px;padding:10px 12px;margin:4px 0 14px;
+  }
+  .signup-note p{
+    font-size:11px;color:#8A5300;line-height:1.55;margin:0;font-weight:600;
+  }
+  .signup-note b{color:#5C3600}
 
   .demo-creds{
     background:#EDF1F8;border:1px solid var(--line);
@@ -102,49 +125,183 @@
     <p style="font-size:12.5px;color:var(--muted);margin-top:5px">Campus Event Portal</p>
   </div>
 
-  <div class="card card-pad" x-data="{ tab: 'CLUB' }">
-    <h2 style="font-size:17px;font-weight:750;color:var(--navy);margin:0 0 4px">Sign in</h2>
-    <p style="font-size:12.5px;color:var(--muted);margin:0 0 16px">
-      Choose your role and enter credentials.
-    </p>
+  <div class="card card-pad">
 
-    <div class="seg-bar" role="tablist" aria-label="Role">
+    <!-- Sign In / Sign Up toggle -->
+    <div class="seg-bar auth-toggle" role="tablist" aria-label="Auth mode">
       <button type="button" role="tab"
-              :class="tab==='CLUB' ? 'is-active' : ''" @click="tab='CLUB'">CLUB</button>
+              class="auth-tab {% if mode != 'signup' %}is-active{% endif %}"
+              data-mode="signin" onclick="setAuthMode('signin')">Sign In</button>
       <button type="button" role="tab"
-              :class="tab==='SSG' ? 'is-active' : ''" @click="tab='SSG'">SSG</button>
-      <button type="button" role="tab"
-              :class="tab==='SAS' ? 'is-active' : ''" @click="tab='SAS'">SAS</button>
-      <button type="button" role="tab"
-              :class="tab==='STUDENT' ? 'is-active' : ''" @click="tab='STUDENT'">STUDENT</button>
+              class="auth-tab {% if mode == 'signup' %}is-active{% endif %}"
+              data-mode="signup" onclick="setAuthMode('signup')">Sign Up</button>
     </div>
 
-    <form method="POST" action="{{ url_for('auth.login') }}">
-      <div class="field">
-        <label class="label" for="school_id">School ID</label>
-        <input id="school_id" name="school_id" class="input" required
-               autocomplete="username" placeholder="e.g. ADMIN-001">
-      </div>
-      <div class="field" style="margin-bottom:16px">
-        <label class="label" for="password">Password</label>
-        <input id="password" name="password" type="password" class="input" required
-               autocomplete="current-password" placeholder="••••••••">
-      </div>
-      <button type="submit" class="btn btn-primary btn-block" style="margin-top:2px">
-        Sign In
-      </button>
-    </form>
+    <!-- ============================================================
+         SIGN IN SECTION (unchanged content, wrapped)
+         ============================================================ -->
+    <div id="signin-section" {% if mode == 'signup' %}style="display:none"{% endif %}
+         x-data="{ tab: 'CLUB' }">
 
-    <div class="divider-or">
-      <i></i><span>OR</span><i></i>
+      <h2 style="font-size:17px;font-weight:750;color:var(--navy);margin:0 0 4px">Sign in</h2>
+      <p style="font-size:12.5px;color:var(--muted);margin:0 0 16px">
+        Choose your role and enter credentials.
+      </p>
+
+      <div class="seg-bar" role="tablist" aria-label="Role">
+        <button type="button" role="tab"
+                :class="tab==='CLUB' ? 'is-active' : ''" @click="tab='CLUB'">CLUB</button>
+        <button type="button" role="tab"
+                :class="tab==='SSG' ? 'is-active' : ''" @click="tab='SSG'">SSG</button>
+        <button type="button" role="tab"
+                :class="tab==='SAS' ? 'is-active' : ''" @click="tab='SAS'">SAS</button>
+        <button type="button" role="tab"
+                :class="tab==='STUDENT' ? 'is-active' : ''" @click="tab='STUDENT'">STUDENT</button>
+      </div>
+
+      <form method="POST" action="{{ url_for('auth.login') }}">
+        <div class="field">
+          <label class="label" for="school_id">School ID</label>
+          <input id="school_id" name="school_id" class="input" required
+                 autocomplete="username" placeholder="e.g. ADMIN-001">
+        </div>
+        <div class="field" style="margin-bottom:16px">
+          <label class="label" for="password">Password</label>
+          <input id="password" name="password" type="password" class="input" required
+                 autocomplete="current-password" placeholder="••••••••">
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" style="margin-top:2px">
+          Sign In
+        </button>
+      </form>
+
+      <div class="divider-or">
+        <i></i><span>OR</span><i></i>
+      </div>
+
+      <a href="{{ url_for('auth.google_login') }}" class="btn btn-outline btn-block">
+        <svg width="16" height="16" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.72 1.22 9.23 3.6l6.9-6.9C35.94 2.02 30.48 0 24 0 14.75 0 6.75 5.5 2.98 13.4l8.03 6.24C12.85 13.6 17.98 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.58-.14-3.1-.4-4.5H24v9h12.7c-.55 2.95-2.2 5.45-4.7 7.15l7.25 5.62C43.55 37.75 46.5 31.65 46.5 24.5z"/><path fill="#FBBC05" d="M11.01 28.36A14.5 14.5 0 0 1 10.2 24c0-1.5.26-2.96.81-4.36l-8.03-6.24A23.94 23.94 0 0 0 0 24c0 3.87.93 7.52 2.98 10.6l8.03-6.24z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.9-5.79l-7.25-5.62C30.79 38.09 27.6 39 24 39c-6.02 0-11.15-4.1-12.99-9.64l-8.03 6.24C6.75 42.5 14.75 48 24 48z"/></svg>
+        Continue with Google
+      </a>
     </div>
 
-    <a href="{{ url_for('auth.google_login') }}" class="btn btn-outline btn-block">
-      <svg width="16" height="16" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.72 1.22 9.23 3.6l6.9-6.9C35.94 2.02 30.48 0 24 0 14.75 0 6.75 5.5 2.98 13.4l8.03 6.24C12.85 13.6 17.98 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.58-.14-3.1-.4-4.5H24v9h12.7c-.55 2.95-2.2 5.45-4.7 7.15l7.25 5.62C43.55 37.75 46.5 31.65 46.5 24.5z"/><path fill="#FBBC05" d="M11.01 28.36A14.5 14.5 0 0 1 10.2 24c0-1.5.26-2.96.81-4.36l-8.03-6.24A23.94 23.94 0 0 0 0 24c0 3.87.93 7.52 2.98 10.6l8.03-6.24z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.9-5.79l-7.25-5.62C30.79 38.09 27.6 39 24 39c-6.02 0-11.15-4.1-12.99-9.64l-8.03 6.24C6.75 42.5 14.75 48 24 48z"/></svg>
-      Continue with Google
-    </a>
+    <!-- ============================================================
+         SIGN UP SECTION (Student registration)
+         ============================================================ -->
+    {% set fd = form_data or {} %}
+    <div id="signup-section" {% if mode != 'signup' %}style="display:none"{% endif %}>
+
+      <h2 style="font-size:17px;font-weight:750;color:var(--navy);margin:0 0 4px">
+        Create Student Account
+      </h2>
+      <p style="font-size:12.5px;color:var(--muted);margin:0 0 16px">
+        Sign up to register for campus events.
+      </p>
+
+      <div class="signup-note">
+        <p>
+          <b>Note:</b> Your account will be created with the default password
+          <b>password123</b>. You can change it in Settings after signing in.
+        </p>
+      </div>
+
+      <form method="POST" action="{{ url_for('auth.signup') }}"
+            enctype="multipart/form-data" id="signupForm" novalidate>
+
+        <div class="field">
+          <label class="label" for="su_full_name">Full Name <span class="req">*</span></label>
+          <input id="su_full_name" name="full_name" class="input" type="text"
+                 required minlength="2" autocomplete="name"
+                 placeholder="e.g. Juan Dela Cruz"
+                 value="{{ fd.get('full_name', '') }}">
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+          <div class="field">
+            <label class="label" for="su_age">Age <span class="req">*</span></label>
+            <input id="su_age" name="age" class="input" type="number"
+                   required min="10" max="100" inputmode="numeric"
+                   placeholder="18"
+                   value="{{ fd.get('age', '') }}">
+          </div>
+          <div class="field">
+            <label class="label" for="su_birthday">Birthday <span class="req">*</span></label>
+            <input id="su_birthday" name="birthday" class="input" type="date"
+                   required
+                   value="{{ fd.get('birthday', '') }}">
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="label" for="su_place_of_birth">Place of Birth <span class="req">*</span></label>
+          <input id="su_place_of_birth" name="place_of_birth" class="input" type="text"
+                 required
+                 placeholder="e.g. Mamburao, Occidental Mindoro"
+                 value="{{ fd.get('place_of_birth', '') }}">
+        </div>
+
+        <div class="field">
+          <label class="label" for="su_school_id">School ID / ID Number <span class="req">*</span></label>
+          <input id="su_school_id" name="school_id" class="input" type="text"
+                 required autocomplete="username"
+                 placeholder="e.g. 2024-0001"
+                 value="{{ fd.get('school_id', '') }}">
+        </div>
+
+        <div class="field">
+          <label class="label" for="su_email">Email <span class="req">*</span></label>
+          <input id="su_email" name="email" class="input" type="email"
+                 required autocomplete="email"
+                 pattern="[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}"
+                 title="Enter a valid email like name@example.com"
+                 placeholder="e.g. juan.delacruz@school.edu"
+                 value="{{ fd.get('email', '') }}">
+          <p class="help" id="emailFeedback" style="display:none;color:var(--rej)">
+            Please enter a valid email address.
+          </p>
+        </div>
+
+        <div class="field">
+          <label class="label" for="su_face_photo">Face Photo <span class="req">*</span></label>
+          <input id="su_face_photo" name="face_photo" class="input" type="file"
+                 accept="image/jpeg,image/png,image/webp" required>
+          <p class="help">JPG, PNG, or WebP · max 5 MB</p>
+        </div>
+
+        <div class="field">
+          <label class="label" for="su_id_front">ID — Front <span class="req">*</span></label>
+          <input id="su_id_front" name="id_front" class="input" type="file"
+                 accept="image/jpeg,image/png,image/webp" required>
+          <p class="help">JPG, PNG, or WebP · max 5 MB</p>
+        </div>
+
+        <div class="field">
+          <label class="label" for="su_id_back">ID — Back <span class="req">*</span></label>
+          <input id="su_id_back" name="id_back" class="input" type="file"
+                 accept="image/jpeg,image/png,image/webp" required>
+          <p class="help">JPG, PNG, or WebP · max 5 MB</p>
+        </div>
+
+        <div class="field" style="margin-bottom:16px">
+          <label class="label" for="su_cor_file">Certificate of Registration (COR) <span class="req">*</span></label>
+          <input id="su_cor_file" name="cor_file" class="input" type="file"
+                 accept="image/jpeg,image/png,image/webp,application/pdf" required>
+          <p class="help">JPG, PNG, WebP, or PDF · max 5 MB</p>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block">
+          Create Student Account
+        </button>
+
+        <p style="text-align:center;font-size:10.5px;color:var(--muted);margin-top:12px">
+          By signing up you agree to the campus event participation policy.
+        </p>
+      </form>
+    </div>
+
   </div>
 
+  <!-- Demo creds (unchanged) -->
   <div class="demo-creds" aria-label="Demo accounts">
     <div class="demo-creds-head">
       <span class="demo-creds-dot"></span>
@@ -198,6 +355,21 @@
 
 {% block scripts %}
 <script>
+  // ---- Sign In / Sign Up toggle ----
+  function setAuthMode(mode) {
+    var signin = document.getElementById('signin-section');
+    var signup = document.getElementById('signup-section');
+    if (!signin || !signup) return;
+    signin.style.display = mode === 'signin' ? '' : 'none';
+    signup.style.display = mode === 'signup' ? '' : 'none';
+    document.querySelectorAll('.auth-tab').forEach(function (t) {
+      t.classList.toggle('is-active', t.dataset.mode === mode);
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  window.setAuthMode = setAuthMode;
+
+  // ---- Sign-in form (unchanged behavior) ----
   (function () {
     var sInput = document.getElementById('school_id');
     var pInput = document.getElementById('password');
@@ -207,6 +379,9 @@
         var sid  = row.getAttribute('data-fill')  || '';
         var pw   = row.getAttribute('data-pass')  || 'password123';
         var role = row.getAttribute('data-role')  || '';
+
+        // Make sure we're viewing the sign-in section
+        if (typeof setAuthMode === 'function') setAuthMode('signin');
 
         if (sInput) sInput.value = sid;
         if (pInput) pInput.value = pw;
@@ -224,6 +399,24 @@
           setTimeout(function () { el.style.boxShadow = ''; }, 600);
         });
       });
+    });
+  })();
+
+  // ---- Sign-up live email feedback ----
+  (function () {
+    var email = document.getElementById('su_email');
+    var feedback = document.getElementById('emailFeedback');
+    if (!email || !feedback) return;
+    var re = /^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$/;
+    email.addEventListener('input', function () {
+      var v = email.value.trim();
+      if (v && !re.test(v)) {
+        feedback.style.display = 'block';
+        email.style.borderColor = '#B42318';
+      } else {
+        feedback.style.display = 'none';
+        email.style.borderColor = '';
+      }
     });
   })();
 </script>

@@ -1,6 +1,6 @@
 import json
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from flask_login import UserMixin
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -28,6 +28,15 @@ class User(UserMixin, db.Model):
     organization_name = db.Column(db.String(120), nullable=True)
     avatar_url = db.Column(db.String(255), nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    # ---- Student registration profile (populated on sign-up) ----
+    age = db.Column(db.Integer, nullable=True)
+    birthday = db.Column(db.Date, nullable=True)
+    place_of_birth = db.Column(db.String(200), nullable=True)
+    face_photo_path = db.Column(db.String(255), nullable=True)
+    id_front_path = db.Column(db.String(255), nullable=True)
+    id_back_path = db.Column(db.String(255), nullable=True)
+    cor_file_path = db.Column(db.String(255), nullable=True)
 
     organized_events = db.relationship(
         "Event", backref="organizer", lazy=True, foreign_keys="Event.organizer_id"
@@ -61,6 +70,7 @@ class Event(db.Model):
     organizer_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
     venue = db.Column(db.String(200))
     event_date = db.Column(db.Date)
+    end_date = db.Column(db.Date, nullable=True)
     start_time = db.Column(db.Time)
     end_time = db.Column(db.Time)
     target_audience = db.Column(db.String(200))
@@ -75,21 +85,23 @@ class Event(db.Model):
     qr_token = db.Column(db.String(64), unique=True, default=lambda: uuid.uuid4().hex)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
-    # ---- PR6: Officer-controlled attendance ----
     attendance_open_at = db.Column(db.DateTime, nullable=True)
     attendance_close_at = db.Column(db.DateTime, nullable=True)
-    attendance_state = db.Column(db.String(10), default="AUTO")   # AUTO | OPEN | CLOSED
+    attendance_state = db.Column(db.String(10), default="AUTO")
     geofence_lat = db.Column(db.Float, nullable=True)
     geofence_lng = db.Column(db.Float, nullable=True)
     geofence_radius_m = db.Column(db.Integer, default=100)
     geofence_label = db.Column(db.String(120), nullable=True)
-    # -------------------------------------------
 
     attendance_logs = db.relationship(
         "AttendanceLog", backref="event", cascade="all, delete-orphan", lazy=True
     )
     registrations = db.relationship(
         "EventRegistration", backref="event", cascade="all, delete-orphan", lazy=True
+    )
+    sub_events = db.relationship(
+        "EventSubEvent", backref="event", cascade="all, delete-orphan", lazy=True,
+        order_by="EventSubEvent.sub_date, EventSubEvent.start_time",
     )
 
     @property
@@ -114,7 +126,37 @@ class Event(db.Model):
     def is_pending(self) -> bool:
         return self.status in ("PENDING_SSG", "PENDING_SAS")
 
-    # ---- attendance helpers ----
+    @property
+    def effective_end_date(self):
+        return self.end_date or self.event_date
+
+    @property
+    def is_multi_day(self) -> bool:
+        return bool(self.event_date and self.end_date and self.end_date > self.event_date)
+
+    @property
+    def total_days(self) -> int:
+        if not self.event_date:
+            return 0
+        end = self.effective_end_date
+        return max(1, (end - self.event_date).days + 1)
+
+    @property
+    def event_days(self):
+        if not self.event_date:
+            return []
+        end = self.effective_end_date
+        days = []
+        cur = self.event_date
+        while cur <= end:
+            days.append(cur)
+            cur += timedelta(days=1)
+        return days
+
+    def day_index(self, day) -> int:
+        if not self.event_date or day is None:
+            return 0
+        return (day - self.event_date).days + 1
 
     @property
     def attendance_state_label(self) -> str:
@@ -136,19 +178,33 @@ class Event(db.Model):
     def attendance_window_end(self):
         if self.attendance_close_at:
             return self.attendance_close_at
-        if self.event_date and self.end_time:
-            return datetime.combine(self.event_date, self.end_time)
+        if self.effective_end_date and self.end_time:
+            return datetime.combine(self.effective_end_date, self.end_time)
         return None
 
     @property
     def attendance_is_open(self):
-        """Return (bool, reason_str)."""
         now = datetime.now()
+        today = now.date()
         state = (self.attendance_state or "AUTO").upper()
+
         if state == "OPEN":
             return True, "Officer opened attendance manually."
         if state == "CLOSED":
             return False, "Officer closed attendance manually."
+
+        has_custom_window = bool(self.attendance_open_at or self.attendance_close_at)
+        if not has_custom_window:
+            if self.event_date and today < self.event_date:
+                return False, (
+                    f"Attendance opens on "
+                    f"{self.event_date.strftime('%b %d, %Y')}."
+                )
+            if self.effective_end_date and today > self.effective_end_date:
+                return False, (
+                    f"Attendance closed on "
+                    f"{self.effective_end_date.strftime('%b %d, %Y')}."
+                )
 
         start = self.attendance_window_start
         end = self.attendance_window_end
@@ -186,6 +242,31 @@ class Event(db.Model):
         self.attachments_json = json.dumps(items or [])
 
 
+class EventSubEvent(db.Model):
+    __tablename__ = "event_sub_events"
+    id = db.Column(db.Integer, primary_key=True)
+    event_id = db.Column(
+        db.Integer, db.ForeignKey("events.id", ondelete="CASCADE"), nullable=False
+    )
+    title = db.Column(db.String(200), nullable=False)
+    venue_name = db.Column(db.String(200), nullable=True)
+    sub_date = db.Column(db.Date, nullable=True)
+    start_time = db.Column(db.Time, nullable=True)
+    end_time = db.Column(db.Time, nullable=True)
+    latitude = db.Column(db.Float, nullable=True)
+    longitude = db.Column(db.Float, nullable=True)
+    geofence_radius_m = db.Column(db.Integer, default=100)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    @property
+    def display_date(self):
+        return self.sub_date or (self.event.event_date if self.event else None)
+
+    @property
+    def has_geofence(self) -> bool:
+        return self.latitude is not None and self.longitude is not None
+
+
 class AttendanceLog(db.Model):
     __tablename__ = "attendance_logs"
     id = db.Column(db.Integer, primary_key=True)
@@ -196,22 +277,30 @@ class AttendanceLog(db.Model):
     status = db.Column(db.String(10), default="PRESENT")
     verified_by = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=True)
 
-    # ---- PR6: face + location metadata ----
+    attendance_date = db.Column(db.Date, nullable=True)
+    sub_event_id = db.Column(db.Integer, db.ForeignKey("event_sub_events.id"), nullable=True)
+
     face_verified = db.Column(db.Boolean, default=False)
     location_verified = db.Column(db.Boolean, default=False)
     latitude = db.Column(db.Float, nullable=True)
     longitude = db.Column(db.Float, nullable=True)
     distance_m = db.Column(db.Integer, nullable=True)
     verification_source = db.Column(db.String(20), default="MANUAL")
-    # MANUAL | OFFICER | FACE | FACE+GEO
-    # ---------------------------------------
 
     student = db.relationship("User", foreign_keys=[student_id])
     verifier = db.relationship("User", foreign_keys=[verified_by])
+    sub_event = db.relationship("EventSubEvent", foreign_keys=[sub_event_id])
 
     __table_args__ = (
-        db.UniqueConstraint("event_id", "student_id", name="uq_event_student"),
+        db.UniqueConstraint(
+            "event_id", "student_id", "attendance_date",
+            name="uq_event_student_day",
+        ),
     )
+
+    @property
+    def effective_date(self):
+        return self.attendance_date or (self.time_in.date() if self.time_in else None)
 
 
 class EventRegistration(db.Model):

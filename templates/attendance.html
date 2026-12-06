@@ -1,7 +1,88 @@
 {% extends "base.html" %}
 {% block title %}Attendance · {{ event.title }}{% endblock %}
-{% block content %}
 
+{% block head %}
+<style>
+  .filter-chip {
+    flex: 0 0 auto;
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 999px;
+    background: #fff;
+    border: 1px solid var(--line);
+    color: var(--navy);
+    font-size: 12px;
+    font-weight: 650;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background .15s ease, color .15s ease, border-color .15s ease;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+  }
+  .filter-chip.active {
+    background: var(--navy);
+    border-color: var(--navy);
+    color: #fff;
+  }
+  .filter-chip:active { transform: scale(.96); }
+  .day-chip {
+    flex: 0 0 auto;
+    min-width: 84px;
+    padding: 8px 12px;
+    border-radius: 12px;
+    background: #fff;
+    border: 1px solid var(--line);
+    font-family: inherit;
+    text-align: center;
+    text-decoration: none;
+    color: var(--navy);
+    cursor: pointer;
+  }
+  .day-chip.active {
+    background: var(--navy);
+    border-color: var(--navy);
+    color: #fff;
+  }
+  .day-chip .dc-num {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    opacity: .72;
+  }
+  .day-chip .dc-date {
+    font-size: 13px;
+    font-weight: 800;
+    margin-top: 2px;
+  }
+  .student-row:last-of-type { border-bottom: 0; }
+  .kpi-card {
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 12px 10px;
+    text-align: center;
+    box-shadow: 0 1px 2px rgba(16,24,40,.04);
+  }
+  .kpi-value {
+    font-size: 20px;
+    font-weight: 800;
+    line-height: 1.05;
+    letter-spacing: -.02em;
+  }
+  .kpi-label {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: .06em;
+    color: var(--muted);
+    margin-top: 5px;
+    text-transform: uppercase;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
 <header class="app-header">
   <div class="header-row">
     <div style="display:flex;align-items:center;gap:10px;min-width:0">
@@ -12,7 +93,7 @@
       <div style="min-width:0">
         <p class="header-title" style="font-size:15px">Event Attendance</p>
         <p class="header-sub">
-          {{ event.title[:28] }}{% if event.title|length > 28 %}…{% endif %}
+          {{ event.title[:26] }}{% if event.title|length > 26 %}…{% endif %}
         </p>
       </div>
     </div>
@@ -24,13 +105,16 @@
 
 <main class="app-main">
 
-  <!-- Event summary card -->
+  <!-- Event summary -->
   <div class="card card-pad" style="margin-bottom:14px">
     <div style="display:flex;justify-content:space-between;align-items:center;
                 gap:10px;margin-bottom:10px">
       <span class="badge approved"><span class="dot"></span>Approved</span>
       <span style="font-size:10.5px;font-weight:700;color:var(--muted)">
-        {{ event.event_date.strftime('%b %d, %Y') if event.event_date }}
+        {% if event.event_date %}
+          {{ event.event_date.strftime('%b %d') }}
+          {% if is_multi_day %}– {{ event.effective_end_date.strftime('%b %d, %Y') }}{% else %}, {{ event.event_date.strftime('%Y') }}{% endif %}
+        {% endif %}
       </span>
     </div>
     <p class="row-title" style="font-size:14px">{{ event.title }}</p>
@@ -38,147 +122,201 @@
        align-items:center;gap:5px">
       <i data-lucide="map-pin" style="width:12px;height:12px"></i>
       {{ event.venue or 'Venue TBA' }}
+      {% if is_multi_day %}
+        <span class="badge info" style="margin-left:6px;font-size:9px">
+          {{ total_days }} days
+        </span>
+      {% endif %}
     </p>
   </div>
 
-  <!-- Summary / ring -->
-  <div class="section-head">
-    <h2 class="section-title">Attendance Summary</h2>
-    <span class="row-sub">{{ total }} record{{ 's' if total != 1 else '' }}</span>
-  </div>
-
-  <div class="card card-pad" style="margin-bottom:14px">
-    <div style="display:flex;align-items:center;gap:14px">
-      <div style="position:relative;width:84px;height:84px;flex:0 0 auto">
-        <svg viewBox="0 0 80 80" style="width:100%;height:100%">
-          <circle cx="40" cy="40" r="32" fill="none"
-                  stroke="#EDF1F8" stroke-width="9"/>
-          <circle cx="40" cy="40" r="32" fill="none"
-                  stroke="#12805C" stroke-width="9" stroke-linecap="round"
-                  stroke-dasharray="{{ (rate / 100 * 201)|round|int }} 201"/>
-        </svg>
-        <span style="position:absolute;inset:0;display:grid;place-items:center;
-                     font-size:15px;font-weight:800;color:var(--navy)">
-          {{ rate }}%
-        </span>
-      </div>
-      <div style="flex:1;min-width:0">
-        <p style="font-size:12.5px;font-weight:750">Present rate</p>
-        <p class="row-sub" style="margin-top:3px;line-height:1.5">
-          {{ present }} of {{ total }} checked-in student{{ 's' if total != 1 else '' }}
-          marked PRESENT.
-        </p>
-      </div>
+  <!-- Day selector -->
+  {% if is_multi_day and day_stats|length > 0 %}
+  <div style="margin-bottom:12px">
+    <p style="font-size:10px;font-weight:700;letter-spacing:.06em;
+              text-transform:uppercase;color:var(--muted);margin-bottom:6px">
+      Select day
+    </p>
+    <div style="display:flex;gap:8px;overflow-x:auto" class="no-sb">
+      {% for d in day_stats %}
+        <a href="{{ url_for('events.attendance', eid=event.id, day=d.date.isoformat()) }}"
+           class="day-chip {% if selected_day == d.date %}active{% endif %}">
+          <div class="dc-num">Day {{ d.day_index }}</div>
+          <div class="dc-date">{{ d.date.strftime('%b %d') }}</div>
+        </a>
+      {% endfor %}
     </div>
   </div>
+  {% endif %}
 
-  <!-- Tiles -->
+  <!-- Per-day KPIs -->
   <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;
               margin-bottom:14px">
-    <div class="card card-pad" style="padding:10px 8px;text-align:center">
-      <p style="font-size:18px;font-weight:800;color:var(--navy);line-height:1.05">
-        {{ total }}
-      </p>
-      <p style="font-size:9px;font-weight:700;color:var(--muted);
-                letter-spacing:.05em;margin-top:4px">CHECKED IN</p>
+    <div class="kpi-card">
+      <p class="kpi-value" style="color:var(--ok)">{{ attended_count }}</p>
+      <p class="kpi-label">Attended{% if is_multi_day %} · Day{% endif %}</p>
     </div>
-    <div class="card card-pad" style="padding:10px 8px;text-align:center">
-      <p style="font-size:18px;font-weight:800;color:var(--ok);line-height:1.05">
-        {{ present }}
-      </p>
-      <p style="font-size:9px;font-weight:700;color:var(--muted);
-                letter-spacing:.05em;margin-top:4px">PRESENT</p>
+    <div class="kpi-card">
+      <p class="kpi-value" style="color:var(--rej)">{{ absent_count }}</p>
+      <p class="kpi-label">Absent · Sanction</p>
     </div>
-    <div class="card card-pad" style="padding:10px 8px;text-align:center">
-      <p style="font-size:18px;font-weight:800;color:var(--pend);line-height:1.05">
-        {{ late }}
-      </p>
-      <p style="font-size:9px;font-weight:700;color:var(--muted);
-                letter-spacing:.05em;margin-top:4px">LATE</p>
+    <div class="kpi-card">
+      <p class="kpi-value" style="color:var(--navy)">{{ rate_target }}%</p>
+      <p class="kpi-label">Daily Rate</p>
     </div>
   </div>
 
-  <!-- Breakdown bars -->
-  <div class="card card-pad" style="margin-bottom:14px">
-    <p class="row-title" style="font-size:12.5px;margin-bottom:10px">
-      Check-in breakdown
-    </p>
-
-    {% set present_pct = (present / total * 100)|round|int if total else 0 %}
-    {% set late_pct    = (late    / total * 100)|round|int if total else 0 %}
-
-    <div style="display:flex;align-items:center;gap:10px;margin-bottom:9px">
-      <span style="font-size:11px;font-weight:600;color:var(--muted);width:56px">
-        Present
-      </span>
-      <div class="progress" style="flex:1">
-        <span style="width:{{ present_pct }}%;background:var(--ok)"></span>
-      </div>
-      <span style="font-size:11.5px;font-weight:700;color:var(--navy);
-                   width:32px;text-align:right">{{ present }}</span>
-    </div>
-
-    <div style="display:flex;align-items:center;gap:10px">
-      <span style="font-size:11px;font-weight:600;color:var(--muted);width:56px">
-        Late
-      </span>
-      <div class="progress" style="flex:1">
-        <span style="width:{{ late_pct }}%;background:var(--gold)"></span>
-      </div>
-      <span style="font-size:11.5px;font-weight:700;color:var(--navy);
-                   width:32px;text-align:right">{{ late }}</span>
-    </div>
-  </div>
-
-  <!-- Records -->
-  <div class="section-head">
-    <h2 class="section-title">Attendance Records</h2>
-    <span class="row-sub">{{ total }} total</span>
-  </div>
-
-  {% if not logs %}
-    <div class="card card-pad" style="text-align:center;padding:36px 16px">
-      <i data-lucide="users" style="width:36px;height:36px;color:#B6C0CE;
-         margin:0 auto 10px"></i>
-      <p class="row-title" style="font-size:13.5px">No check-ins yet</p>
-      <p class="row-sub" style="margin-bottom:12px">
-        Open the Attendance Station to record face + geofence check-ins.
-      </p>
-      <a href="{{ url_for('events.station', eid=event.id) }}"
-         class="btn btn-primary btn-sm">
-        <i data-lucide="scan-face"></i> Open Station
-      </a>
-    </div>
+  {% if is_multi_day %}
+  <p style="font-size:10.5px;color:var(--muted);font-weight:600;
+            margin-bottom:10px;text-align:center">
+    <b style="color:var(--navy)">{{ attended_any }}</b> unique students attended on ≥1 day ·
+    Target: {{ total_target }} {{ target_label }}
+  </p>
   {% else %}
-    <div class="card card-pad">
+  <p style="font-size:10.5px;color:var(--muted);font-weight:600;
+            margin-bottom:10px;text-align:center">
+    Target population: {{ total_target }} {{ target_label }}
+  </p>
+  {% endif %}
+
+  <!-- Filter tabs -->
+  <div style="display:flex;gap:8px;overflow-x:auto;margin-bottom:10px" class="no-sb">
+    <button type="button" class="filter-chip active" data-filter="all"
+            onclick="setFilter(this)">All</button>
+    <button type="button" class="filter-chip" data-filter="attended"
+            onclick="setFilter(this)">Attended</button>
+    <button type="button" class="filter-chip" data-filter="absent"
+            onclick="setFilter(this)">Did Not Attend (Sanction)</button>
+  </div>
+
+  <!-- Search -->
+  <div style="position:relative;margin-bottom:12px">
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#98A2B3"
+         stroke-width="2" stroke-linecap="round"
+         style="position:absolute;left:12px;top:50%;transform:translateY(-50%);
+                pointer-events:none">
+      <circle cx="11" cy="11" r="7"/>
+      <path d="m20 20-3.6-3.6"/>
+    </svg>
+    <input class="input" id="studentSearch"
+           placeholder="Search name or School ID" autocomplete="off"
+           style="padding-left:38px;height:42px;font-size:13px">
+  </div>
+
+  <!-- Exports (CSV + XLSX) -->
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px">
+    <a href="{{ url_for('events.export_absent_csv', eid=event.id, **({'day': selected_day.isoformat()} if selected_day else {})) }}"
+       class="btn btn-outline btn-sm" style="height:44px;flex-direction:column;gap:3px;padding:6px 8px">
+      <i data-lucide="file-text" style="width:15px;height:15px"></i>
+      <span style="font-size:10.5px;font-weight:700">Export CSV</span>
+    </a>
+    <a href="{{ url_for('events.export_absent_xlsx', eid=event.id, **({'day': selected_day.isoformat()} if selected_day else {})) }}"
+       class="btn btn-outline btn-sm" style="height:44px;flex-direction:column;gap:3px;padding:6px 8px">
+      <i data-lucide="file-spreadsheet" style="width:15px;height:15px"></i>
+      <span style="font-size:10.5px;font-weight:700">Export Excel (.xlsx)</span>
+    </a>
+  </div>
+
+  <!-- Unified student list -->
+  <div class="card card-pad" style="padding:4px 14px">
+    <div id="studentList">
+
       {% for log in logs %}
-      <div class="list-row">
-        <div class="avatar sm">
-          {{ log.student.initials if log.student else '?' }}
-        </div>
-        <div style="flex:1;min-width:0">
-          <p class="row-title">
-            {{ log.student.full_name if log.student else 'Unknown' }}
-          </p>
-          <p class="row-sub">
-            {{ log.student.school_id if log.student else '—' }}
-          </p>
-        </div>
-        <div style="text-align:right;flex:0 0 auto">
-          <p style="font-size:10.5px;color:var(--muted);font-weight:600">
-            {{ log.time_in.strftime('%I:%M %p').lstrip('0') if log.time_in else '—' }}
-          </p>
-          <span class="badge {% if log.status == 'PRESENT' %}approved{% elif log.status == 'LATE' %}pending{% else %}neutral{% endif %}"
-                style="margin-top:3px">
+        {% if log.student %}
+        {% set _state = 'present' if log.status == 'PRESENT' else 'late' %}
+        <div class="student-row"
+             data-state="{{ _state }}"
+             data-name="{{ log.student.full_name|lower }}"
+             data-id="{{ log.student.school_id|lower }}"
+             style="display:flex;align-items:center;gap:11px;padding:11px 0;
+                    border-bottom:1px solid var(--line2)">
+          <div class="avatar sm">{{ log.student.initials }}</div>
+          <div style="flex:1;min-width:0">
+            <p class="row-title"
+               style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
+              {{ log.student.full_name }}
+            </p>
+            <p class="row-sub">
+              {{ log.student.school_id }}
+              {% if log.student.organization_name %}
+                · {{ log.student.organization_name }}
+              {% endif %}
+            </p>
+            <p style="font-size:10.5px;color:var(--muted);margin-top:1px">
+              {% if log.time_in %}
+                {{ log.time_in.strftime('%I:%M %p').lstrip('0') }}
+              {% else %}—{% endif %}
+              {% if log.sub_event %}
+                · {{ log.sub_event.title }}
+              {% endif %}
+              {% if log.distance_m is not none %}
+                · {{ log.distance_m }} m
+              {% endif %}
+            </p>
+          </div>
+          <span class="badge {% if log.status == 'PRESENT' %}approved{% else %}pending{% endif %}"
+                style="font-size:9px;min-width:60px;justify-content:center">
             {{ log.status|title }}
           </span>
         </div>
-      </div>
+        {% endif %}
       {% endfor %}
-    </div>
-  {% endif %}
 
-  <!-- Actions -->
+      {% for stu in absent_students %}
+        <div class="student-row"
+             data-state="absent"
+             data-name="{{ stu.full_name|lower }}"
+             data-id="{{ stu.school_id|lower }}"
+             style="display:flex;align-items:center;gap:11px;padding:11px 0;
+                    border-bottom:1px solid var(--line2)">
+          <div class="avatar sm" style="background:linear-gradient(135deg,#9AA7B8,#6B7A8D)">
+            {{ stu.initials }}
+          </div>
+          <div style="flex:1;min-width:0">
+            <p class="row-title"
+               style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
+              {{ stu.full_name }}
+            </p>
+            <p class="row-sub">
+              {{ stu.school_id }}
+              {% if stu.organization_name %} · {{ stu.organization_name }}{% endif %}
+            </p>
+            <p style="font-size:10.5px;color:var(--muted);margin-top:1px;
+                      white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
+              {{ stu.email }}
+            </p>
+          </div>
+          <span class="badge rejected"
+                style="font-size:9px;min-width:60px;justify-content:center;
+                       white-space:nowrap">
+            ABSENT · SANCTION
+          </span>
+        </div>
+      {% endfor %}
+
+      {% if not logs and not absent_students %}
+      <div style="text-align:center;padding:32px 16px">
+        <i data-lucide="users" style="width:36px;height:36px;color:#B6C0CE;
+           margin:0 auto 10px"></i>
+        <p class="row-title" style="font-size:13.5px">No students yet</p>
+        <p class="row-sub" style="margin-bottom:12px">
+          Open the Attendance Station to record check-ins.
+        </p>
+        <a href="{{ url_for('events.station', eid=event.id) }}"
+           class="btn btn-primary btn-sm">
+          <i data-lucide="scan-face"></i> Open Station
+        </a>
+      </div>
+      {% endif %}
+
+      <p id="emptyFilterNote"
+         style="display:none;text-align:center;font-size:12px;
+                color:var(--muted);padding:24px 0">
+        No students match this filter.
+      </p>
+    </div>
+  </div>
+
   <div style="display:flex;gap:8px;margin-top:16px">
     <a href="{{ url_for('events.details', eid=event.id) }}"
        class="btn btn-outline" style="flex:1">
@@ -191,4 +329,51 @@
   </div>
 
 </main>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var rows       = Array.prototype.slice.call(
+      document.querySelectorAll('.student-row'));
+  var searchEl   = document.getElementById('studentSearch');
+  var emptyNote  = document.getElementById('emptyFilterNote');
+  var filter     = 'all';
+
+  function apply() {
+    var q = (searchEl.value || '').toLowerCase().trim();
+    var visible = 0;
+
+    rows.forEach(function (row) {
+      var state = row.dataset.state;
+      var matchesFilter =
+        filter === 'all' ||
+        (filter === 'attended' && (state === 'present' || state === 'late')) ||
+        (filter === 'absent'   && state === 'absent');
+
+      var haystack = (row.dataset.name || '') + ' ' + (row.dataset.id || '');
+      var matchesSearch = !q || haystack.indexOf(q) > -1;
+
+      var show = matchesFilter && matchesSearch;
+      row.style.display = show ? 'flex' : 'none';
+      if (show) visible++;
+    });
+
+    if (emptyNote) emptyNote.style.display = visible ? 'none' : 'block';
+  }
+
+  if (searchEl) searchEl.addEventListener('input', apply);
+
+  window.setFilter = function (el) {
+    document.querySelectorAll('.filter-chip').forEach(function (c) {
+      c.classList.remove('active');
+    });
+    el.classList.add('active');
+    filter = el.dataset.filter;
+    apply();
+  };
+
+  apply();
+})();
+</script>
 {% endblock %}

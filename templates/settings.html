@@ -1,5 +1,38 @@
 {% extends "base.html" %}
 {% block title %}Settings · EVENTHANDLER{% endblock %}
+
+{% block head %}
+<style>
+  .pw-field { position: relative; }
+  .pw-field .input { padding-right: 42px; }
+  .pw-toggle {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 30px;
+    height: 30px;
+    border: 0;
+    background: transparent;
+    color: #98A2B3;
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    border-radius: 8px;
+    transition: background .15s ease, color .15s ease;
+  }
+  .pw-toggle:hover { background: #EDF1F8; color: var(--navy); }
+  .pw-toggle:active { transform: translateY(-50%) scale(.94); }
+  .pw-hint {
+    font-size: 10.5px;
+    color: var(--muted);
+    margin-top: 6px;
+    line-height: 1.5;
+    font-weight: 600;
+  }
+</style>
+{% endblock %}
+
 {% block content %}
 
 <header class="app-header">
@@ -84,6 +117,78 @@
     </form>
   </div>
 
+  <!-- Change Password -->
+  <div class="section-head" id="change-password">
+    <h2 class="section-title">Change Password</h2>
+  </div>
+  <div class="card card-pad" style="margin-bottom:16px">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
+      <div class="avatar sm" style="background:#FBF2DC;color:#8A6410">
+        <i data-lucide="key-round" style="width:16px;height:16px"></i>
+      </div>
+      <div style="flex:1;min-width:0">
+        <p class="row-title" style="font-size:13.5px">Update your password</p>
+        <p class="row-sub">Use at least 8 characters</p>
+      </div>
+    </div>
+
+    <form method="POST" action="{{ url_for('settings.update_password') }}"
+          autocomplete="off" novalidate>
+
+      <div class="field">
+        <label class="label" for="current_password">Current Password <span class="req">*</span></label>
+        <div class="pw-field">
+          <input id="current_password" name="current_password" type="password"
+                 class="input" required autocomplete="current-password"
+                 placeholder="Enter your current password">
+          <button type="button" class="pw-toggle" data-toggle="current_password"
+                  aria-label="Show password">
+            <i data-lucide="eye" style="width:16px;height:16px"></i>
+          </button>
+        </div>
+        <p class="pw-hint">
+          New student accounts start with the default password
+          <b>password123</b> — enter it here to change it.
+        </p>
+      </div>
+
+      <div class="field">
+        <label class="label" for="new_password">New Password <span class="req">*</span></label>
+        <div class="pw-field">
+          <input id="new_password" name="new_password" type="password"
+                 class="input" required minlength="8"
+                 autocomplete="new-password"
+                 placeholder="At least 8 characters">
+          <button type="button" class="pw-toggle" data-toggle="new_password"
+                  aria-label="Show password">
+            <i data-lucide="eye" style="width:16px;height:16px"></i>
+          </button>
+        </div>
+      </div>
+
+      <div class="field" style="margin-bottom:16px">
+        <label class="label" for="confirm_password">Confirm New Password <span class="req">*</span></label>
+        <div class="pw-field">
+          <input id="confirm_password" name="confirm_password" type="password"
+                 class="input" required minlength="8"
+                 autocomplete="new-password"
+                 placeholder="Re-type the new password">
+          <button type="button" class="pw-toggle" data-toggle="confirm_password"
+                  aria-label="Show password">
+            <i data-lucide="eye" style="width:16px;height:16px"></i>
+          </button>
+        </div>
+        <p class="pw-hint" id="pwMatchHint" style="display:none;color:var(--rej)">
+          Passwords do not match.
+        </p>
+      </div>
+
+      <button class="btn btn-primary btn-block" type="submit">
+        <i data-lucide="check"></i> Update Password
+      </button>
+    </form>
+  </div>
+
   <!-- SAS: role management -->
   {% if current_user.role == 'SAS' and users %}
   <div class="section-head"><h2 class="section-title">User Roles</h2></div>
@@ -131,4 +236,62 @@
   </p>
 
 </main>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  // ---- Show / hide password toggles ----
+  document.querySelectorAll('.pw-toggle').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var targetId = btn.dataset.toggle;
+      var input = document.getElementById(targetId);
+      if (!input) return;
+      var show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+      btn.style.color = show ? 'var(--navy)' : '#98A2B3';
+    });
+  });
+
+  // ---- Live confirm-password match feedback ----
+  var newPw = document.getElementById('new_password');
+  var confirmPw = document.getElementById('confirm_password');
+  var matchHint = document.getElementById('pwMatchHint');
+
+  function checkMatch() {
+    if (!newPw || !confirmPw || !matchHint) return;
+    var a = newPw.value || '';
+    var b = confirmPw.value || '';
+    if (!b) {
+      matchHint.style.display = 'none';
+      confirmPw.style.borderColor = '';
+      return;
+    }
+    if (a === b) {
+      matchHint.style.display = 'none';
+      confirmPw.style.borderColor = 'var(--ok)';
+    } else {
+      matchHint.style.display = 'block';
+      confirmPw.style.borderColor = 'var(--rej)';
+    }
+  }
+
+  if (newPw) newPw.addEventListener('input', checkMatch);
+  if (confirmPw) confirmPw.addEventListener('input', checkMatch);
+
+  // ---- Client-side guard: block obvious mismatches before submit ----
+  var pwForm = document.querySelector('#change-password ~ .card form') ||
+               document.querySelector('form[action*="password"]');
+  if (pwForm && newPw && confirmPw) {
+    pwForm.addEventListener('submit', function (e) {
+      if (newPw.value !== confirmPw.value) {
+        e.preventDefault();
+        matchHint.style.display = 'block';
+        confirmPw.focus();
+      }
+    });
+  }
+})();
+</script>
 {% endblock %}

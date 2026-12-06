@@ -21,3 +21,10 @@ static/uploads/*
 .vscode/
 .idea/
 .DS_Store
+
+instance/
+static/uploads/
+__pycache__/
+*.pyc
+.venv/
+.env

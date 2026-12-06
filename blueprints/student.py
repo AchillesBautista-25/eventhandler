@@ -10,24 +10,20 @@ from flask import (
     current_app, jsonify,
 )
 from flask_login import login_required, current_user
+from sqlalchemy import or_, and_, func
 
 from extensions import db
-from models import Event, AttendanceLog, EventRegistration
+from models import Event, AttendanceLog, EventRegistration, EventSubEvent
 from utils.decorators import role_required
 
 bp = Blueprint("student", __name__)
 
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 def _json_error(msg, code=400):
     return jsonify(ok=False, message=msg), code
 
 
 def _haversine_m(lat1, lng1, lat2, lng2):
-    """Great-circle distance in meters."""
     R = 6_371_000
     p1, p2 = radians(lat1), radians(lat2)
     dp = radians(lat2 - lat1)
@@ -37,15 +33,6 @@ def _haversine_m(lat1, lng1, lat2, lng2):
 
 
 def _save_face_capture(data_uri, event_id, student_id):
-    """
-    Persist the student's face snapshot as demo evidence.
-
-    NOTE: face matching is SIMULATED for the capstone demo. The client
-    captures a webcam frame and POSTs it as base64; the server stores the
-    image and marks face_verified=True. A production deployment would plug
-    in a real face-match SDK (e.g., face_recognition, Azure Face API)
-    against a stored reference photo.
-    """
     match = re.match(r"data:image/(\w+);base64,(.+)", data_uri or "")
     if not match:
         return None
@@ -56,9 +43,8 @@ def _save_face_capture(data_uri, event_id, student_id):
         raw = base64.b64decode(payload)
     except Exception:
         return None
-    if not raw or len(raw) > 500_000:   # 500 KB cap
+    if not raw or len(raw) > 500_000:
         return None
-
     base_dir = os.path.join(
         current_app.root_path, "static", "uploads", "faces", str(event_id)
     )
@@ -100,17 +86,12 @@ def _attendance_stats(student_id):
     }
 
 
-# ---------------------------------------------------------------------------
-# Redirect STUDENT away from staff routes
-# ---------------------------------------------------------------------------
-
 @bp.before_app_request
 def _redirect_student_from_staff_surfaces():
     if not current_user.is_authenticated:
         return
     if current_user.role != "STUDENT":
         return
-
     ep = request.endpoint or ""
     staff_prefixes = ("dashboard.", "approvals.", "reports.")
     events_staff = ep in (
@@ -123,10 +104,6 @@ def _redirect_student_from_staff_surfaces():
     if ep.startswith(staff_prefixes) or events_staff:
         return redirect(url_for("student.index"))
 
-
-# ---------------------------------------------------------------------------
-# Home
-# ---------------------------------------------------------------------------
 
 @bp.route("/")
 @login_required
@@ -146,7 +123,6 @@ def index():
         .order_by(Event.start_time.asc())
         .first()
     )
-
     next_reg = registered_today
     if not next_reg:
         next_reg = (
@@ -162,19 +138,27 @@ def index():
             .first()
         )
 
-    upcoming_regs = (
-        EventRegistration.query
-        .join(Event, EventRegistration.event_id == Event.id)
-        .filter(
-            EventRegistration.student_id == current_user.id,
-            EventRegistration.status == "REGISTERED",
-            Event.event_date >= today,
-            Event.status == "APPROVED",
-        )
+    featured_event = (
+        Event.query
+        .filter(Event.status == "APPROVED", Event.event_date >= today)
         .order_by(Event.event_date.asc(), Event.start_time.asc())
-        .limit(3)
-        .all()
+        .first()
     )
+    featured_registration_count = 0
+    featured_is_registered = False
+    if featured_event:
+        featured_registration_count = (
+            EventRegistration.query
+            .filter_by(event_id=featured_event.id, status="REGISTERED")
+            .count()
+        )
+        featured_is_registered = (
+            EventRegistration.query.filter_by(
+                student_id=current_user.id,
+                event_id=featured_event.id,
+                status="REGISTERED",
+            ).first() is not None
+        )
 
     stats = _attendance_stats(current_user.id)
     week_count = (
@@ -193,15 +177,14 @@ def index():
         "student_home.html",
         today=today,
         next_registration=next_reg,
-        upcoming_registrations=upcoming_regs,
+        upcoming_registrations=[],
         week_count=week_count,
         stats=stats,
+        featured_event=featured_event,
+        featured_registration_count=featured_registration_count,
+        featured_is_registered=featured_is_registered,
     )
 
-
-# ---------------------------------------------------------------------------
-# Explore
-# ---------------------------------------------------------------------------
 
 @bp.route("/explore")
 @login_required
@@ -244,16 +227,11 @@ def explore():
     )
 
 
-# ---------------------------------------------------------------------------
-# My Events
-# ---------------------------------------------------------------------------
-
 @bp.route("/events")
 @login_required
 @role_required("STUDENT")
 def my_events():
     today = date.today()
-
     upcoming = (
         EventRegistration.query
         .join(Event, EventRegistration.event_id == Event.id)
@@ -285,19 +263,11 @@ def my_events():
         .order_by(Event.event_date.desc())
         .all()
     )
-
     return render_template(
         "student_my_events.html",
-        upcoming=upcoming,
-        completed=completed,
-        cancelled=cancelled,
-        today=today,
+        upcoming=upcoming, completed=completed, cancelled=cancelled, today=today,
     )
 
-
-# ---------------------------------------------------------------------------
-# Register / cancel
-# ---------------------------------------------------------------------------
 
 @bp.route("/events/<int:eid>/register", methods=["POST"])
 @login_required
@@ -340,25 +310,30 @@ def cancel(eid):
     if not reg:
         flash("No registration found.", "warning")
         return redirect(url_for("student.my_events"))
-
     if reg.status == "ATTENDED":
         flash("You cannot cancel after attending.", "warning")
     else:
         reg.status = "CANCELLED"
         db.session.commit()
         flash(f"Cancelled registration for \u201c{ev.title}\u201d.", "info")
-
     return redirect(url_for("student.my_events"))
 
-
-# ---------------------------------------------------------------------------
-# Attendance / face+geo check-in
-# ---------------------------------------------------------------------------
 
 @bp.route("/attendance")
 @login_required
 @role_required("STUDENT")
 def attendance():
+    """
+    Student-facing attendance page.
+
+    Shows any APPROVED event the student is REGISTERED/ATTENDED to that is:
+      (a) manually set to OPEN by an officer (any date), OR
+      (b) today falls within the event's date range
+          (event_date <= today <= (end_date or event_date)).
+
+    This ensures a future event whose attendance has been manually
+    opened by an officer still appears as ready for check-in.
+    """
     today = date.today()
 
     today_registrations = (
@@ -367,16 +342,26 @@ def attendance():
         .filter(
             EventRegistration.student_id == current_user.id,
             EventRegistration.status.in_(["REGISTERED", "ATTENDED"]),
-            Event.event_date == today,
             Event.status == "APPROVED",
+            or_(
+                # (a) manually opened — regardless of date
+                Event.attendance_state == "OPEN",
+                # (b) today within the event's date range
+                and_(
+                    Event.event_date <= today,
+                    func.coalesce(Event.end_date, Event.event_date) >= today,
+                ),
+            ),
         )
         .order_by(Event.start_time.asc())
         .all()
     )
 
-    checked_in_ids = {
+    checked_in_today = {
         log.event_id for log in
-        AttendanceLog.query.filter_by(student_id=current_user.id).all()
+        AttendanceLog.query.filter_by(
+            student_id=current_user.id, attendance_date=today
+        ).all()
     }
 
     recent_history = (
@@ -386,14 +371,13 @@ def attendance():
         .limit(8)
         .all()
     )
-
     stats = _attendance_stats(current_user.id)
 
     return render_template(
         "student_attendance.html",
         today=today,
         today_registrations=today_registrations,
-        checked_in_ids=checked_in_ids,
+        checked_in_ids=checked_in_today,
         recent_history=recent_history,
         stats=stats,
     )
@@ -414,30 +398,70 @@ def check_in(eid):
     if not reg:
         return _json_error("You must register for this event before checking in.")
 
-    if AttendanceLog.query.filter_by(
-        event_id=ev.id, student_id=current_user.id
-    ).first():
-        return _json_error("You have already checked in for this event.", 409)
+    # --- Multi-day: determine which day this check-in belongs to ---
+    today = date.today()
+    if not ev.event_date:
+        return _json_error("Event has no scheduled date.")
+    effective_end = ev.effective_end_date or ev.event_date
+    is_manually_open = (ev.attendance_state or "AUTO").upper() == "OPEN"
 
-    # 1) Attendance window / manual state
+    # Date-range validation:
+    #   - If manually OPEN, skip the "future/expired" guards entirely
+    #     (officer override — student records attendance_date = today)
+    #   - Otherwise enforce the natural date range
+    if not is_manually_open:
+        if today < ev.event_date:
+            return _json_error("This event hasn't started yet.")
+        if today > effective_end:
+            return _json_error("This event has already ended.")
+    attendance_date = today
+
+    # Per-day duplicate check (still keyed on today)
+    if AttendanceLog.query.filter_by(
+        event_id=ev.id, student_id=current_user.id, attendance_date=attendance_date
+    ).first():
+        return _json_error(
+            f"You've already checked in for "
+            f"{'today' if is_manually_open else f'Day {ev.day_index(attendance_date)}'}.",
+            409,
+        )
+
+    # Window / manual state (respects OPEN/CLOSED/AUTO)
     window_ok, reason = ev.attendance_is_open
     if not window_ok:
         return _json_error(reason)
 
-    # 2) Face capture required
+    # Face capture
     face_image = (request.form.get("face_image") or "").strip()
     if not face_image.startswith("data:image/") or len(face_image) < 50:
         return _json_error("Face verification failed — no capture received.")
 
-    # 3) Location
+    # Location
     try:
         lat = float(request.form.get("latitude") or "")
         lng = float(request.form.get("longitude") or "")
     except (ValueError, TypeError):
         return _json_error("Location missing — please enable location access.")
 
+    # --- Sub-event matching (only sub-events active today) ---
+    matched_sub = None
+    best_distance = None
+    for sub in ev.sub_events:
+        if not sub.has_geofence:
+            continue
+        if sub.sub_date and sub.sub_date != attendance_date:
+            continue
+        d = _haversine_m(lat, lng, sub.latitude, sub.longitude)
+        if d <= (sub.geofence_radius_m or 100):
+            if best_distance is None or d < best_distance:
+                matched_sub = sub
+                best_distance = d
+
+    # --- Geofence validation ---
     distance = None
-    if ev.geofence_lat is not None and ev.geofence_lng is not None:
+    if matched_sub:
+        distance = best_distance
+    elif ev.geofence_lat is not None and ev.geofence_lng is not None:
         distance = _haversine_m(lat, lng, ev.geofence_lat, ev.geofence_lng)
         if distance > ev.geofence_radius_m:
             return _json_error(
@@ -446,15 +470,16 @@ def check_in(eid):
                 f"you must be within {ev.geofence_radius_m} m."
             )
 
-    # 4) Persist face evidence (best-effort) + create log
     try:
-        face_path = _save_face_capture(face_image, ev.id, current_user.id)
+        _save_face_capture(face_image, ev.id, current_user.id)
     except Exception:
-        face_path = None
+        pass
 
     log = AttendanceLog(
         event_id=ev.id,
         student_id=current_user.id,
+        attendance_date=attendance_date,
+        sub_event_id=matched_sub.id if matched_sub else None,
         status="PRESENT",
         face_verified=True,
         location_verified=(distance is not None),
@@ -467,9 +492,13 @@ def check_in(eid):
     reg.status = "ATTENDED"
     db.session.commit()
 
+    sub_msg = f" at {matched_sub.title}" if matched_sub else ""
     return jsonify(
         ok=True,
-        message=f"Checked in to \u201c{ev.title}\u201d.",
+        message=f"Checked in to \u201c{ev.title}\u201d{sub_msg}.",
+        day=attendance_date.isoformat(),
+        day_index=ev.day_index(attendance_date) if ev.day_index(attendance_date) > 0 else 0,
         distance_m=distance,
+        sub_event=matched_sub.title if matched_sub else None,
         status=log.status,
     )

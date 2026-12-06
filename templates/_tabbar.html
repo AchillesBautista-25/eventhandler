@@ -4,9 +4,9 @@
 {% set role = current_user.role %}
 
 {% if role == 'SSG' %}
-  {% set tab_count = 5 %}
+  {% set tab_count = 6 %}
 {% elif role == 'SAS' %}
-  {% set tab_count = 5 %}
+  {% set tab_count = 4 %}
 {% elif role == 'STUDENT' %}
   {% set tab_count = 5 %}
 {% else %}
@@ -51,7 +51,7 @@
     </a>
 
     {% if role == 'SSG' %}
-      {# ---------------- SSG: Proposals · Events · Attendance ---------------- #}
+      {# ---------------- SSG: Proposals · Events · Attendance · Approvals ---------------- #}
 
       <a href="{{ url_for('events.proposals_list') }}"
          class="nav-item {% if ep == 'events.proposals_list' or ep == 'events.create_proposal_form' or ep == 'events.create_event' %}active{% endif %}">
@@ -71,27 +71,25 @@
         <span>Attendance</span>
       </a>
 
+      <a href="{{ url_for('approvals.index') }}"
+         class="nav-item {% if ep.startswith('approvals.') %}active{% endif %}">
+        <span class="nav-ic">
+          <i data-lucide="check-circle-2"></i>
+          {% if pending_badge and pending_badge > 0 %}
+            <span class="nav-badge">{{ pending_badge if pending_badge < 100 else '99+' }}</span>
+          {% endif %}
+        </span>
+        <span>Approvals</span>
+      </a>
+
     {% else %}
-      {# ---------------- CLUB / SAS ---------------- #}
+      {# ---------------- CLUB / SAS: Events · Reports ---------------- #}
 
       <a href="{{ url_for('events.list_events') }}"
          class="nav-item {% if ep.startswith('events.') %}active{% endif %}">
         <span class="nav-ic"><i data-lucide="calendar-days"></i></span>
         <span>Events</span>
       </a>
-
-      {% if role == 'SAS' %}
-        <a href="{{ url_for('approvals.index') }}"
-           class="nav-item {% if ep.startswith('approvals.') %}active{% endif %}">
-          <span class="nav-ic">
-            <i data-lucide="check-circle-2"></i>
-            {% if pending_badge and pending_badge > 0 %}
-              <span class="nav-badge">{{ pending_badge if pending_badge < 100 else '99+' }}</span>
-            {% endif %}
-          </span>
-          <span>Approvals</span>
-        </a>
-      {% endif %}
 
       <a href="{{ url_for('reports.index') }}"
          class="nav-item {% if ep.startswith('reports.') %}active{% endif %}">

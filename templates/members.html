@@ -1,0 +1,191 @@
+{% extends "base.html" %}
+{% block title %}Members{% endblock %}
+
+{% block head %}
+<style>
+  .filter-chip {
+    flex: 0 0 auto;
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 999px;
+    background: #fff;
+    border: 1px solid var(--line);
+    color: var(--navy);
+    font-size: 12px;
+    font-weight: 650;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background .15s ease, color .15s ease, border-color .15s ease;
+  }
+  .filter-chip.active {
+    background: var(--navy);
+    border-color: var(--navy);
+    color: #fff;
+  }
+  .filter-chip:active { transform: scale(.96); }
+  .member-row:last-of-type { border-bottom: 0; }
+</style>
+{% endblock %}
+
+{% block content %}
+{# ─── Back button: use referrer if same-host and not this page ─── #}
+{% set r = request.referrer or '' %}
+{% set safe_referrer = r.startswith(request.url_root) and not r.rstrip('/').endswith('/settings/members') %}
+{% set back_url = r if safe_referrer else url_for('dashboard.home') %}
+
+<header class="app-header light">
+  <a href="{{ back_url }}" class="icon-btn light" aria-label="Back"
+     style="width:34px;height:34px;border-radius:10px;">
+    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+         stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="m15 18-6-6 6-6"/>
+    </svg>
+  </a>
+  <div style="flex:1;min-width:0;">
+    <p class="header-title">{{ current_user.organization_name or 'Members' }}</p>
+    <p class="header-sub">
+      {{ members|length }} member{{ 's' if members|length != 1 else '' }}
+    </p>
+  </div>
+  <a href="{{ url_for('settings.index') }}" class="avatar ring"
+     style="width:36px;height:36px;font-size:12px;background:linear-gradient(135deg,#F0C463,#E5AD32);color:#43310A;">
+    {{ current_user.initials }}
+  </a>
+</header>
+
+<main class="app-main">
+
+  <div style="position:relative;margin-bottom:12px;">
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#98A2B3"
+         stroke-width="2" stroke-linecap="round"
+         style="position:absolute;left:12px;top:50%;transform:translateY(-50%);pointer-events:none;">
+      <circle cx="11" cy="11" r="7"/>
+      <path d="m20 20-3.6-3.6"/>
+    </svg>
+    <input class="input" id="memberSearch" placeholder="Search name, ID, or role"
+           autocomplete="off"
+           style="padding-left:38px;height:42px;font-size:13px;">
+  </div>
+
+  <div style="display:flex;gap:8px;overflow-x:auto;margin-bottom:12px;" class="no-sb">
+    <button class="filter-chip active" data-filter="all" onclick="setChip(this)">All</button>
+    <button class="filter-chip" data-filter="CLUB" onclick="setChip(this)">Club</button>
+    <button class="filter-chip" data-filter="SSG" onclick="setChip(this)">SSG</button>
+    <button class="filter-chip" data-filter="SAS" onclick="setChip(this)">SAS</button>
+  </div>
+
+  <p style="font-size:10.5px;color:var(--muted);font-weight:600;margin-bottom:8px;">
+    Showing <span id="visibleCount">{{ members|length }}</span>
+    of {{ members|length }} member{{ 's' if members|length != 1 else '' }}
+  </p>
+
+  <div class="card" style="padding:4px 14px;">
+    {% for m in members %}
+      {% set badge_class = {
+        'SAS': 'approved',
+        'SSG': 'gold',
+        'CLUB': 'info',
+        'STUDENT': 'neutral'
+      }.get(m.role, 'neutral') %}
+      {% set avatar_class = {
+        'SAS': 'gold',
+        'SSG': 'green',
+        'CLUB': 'plum'
+      }.get(m.role, '') %}
+
+      <div class="member-row"
+           data-name="{{ m.full_name|lower }}"
+           data-id="{{ m.school_id|lower }}"
+           data-role="{{ m.role }}"
+           data-org="{{ (m.organization_name or '')|lower }}"
+           style="display:flex;align-items:center;gap:11px;padding:11px 0;border-bottom:1px solid var(--line2);">
+
+        <div class="avatar sm {{ avatar_class }}">{{ m.initials }}</div>
+
+        <div style="flex:1;min-width:0;">
+          <p class="row-title"
+             style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+            {{ m.full_name }}
+          </p>
+          <p class="row-sub">
+            {{ m.school_id }}{% if m.organization_name %} · {{ m.organization_name }}{% endif %}
+          </p>
+          <p style="font-size:10.5px;color:var(--muted);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+            {{ m.email }}
+          </p>
+        </div>
+
+        <span class="badge {{ badge_class }}" style="font-size:9px;">{{ m.role }}</span>
+      </div>
+    {% endfor %}
+
+    <p id="emptyNote"
+       style="display:none;text-align:center;font-size:12px;color:var(--muted);padding:24px 0;">
+      No members match your filter.
+    </p>
+
+    {% if not members %}
+      <div style="text-align:center;padding:32px 16px;">
+        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#B6C0CE"
+             stroke-width="1.5" style="margin:0 auto 10px;">
+          <path d="M16 20v-1.4a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4V20"/>
+          <circle cx="9.5" cy="7.5" r="3.5"/>
+          <path d="M17 4.3a3.5 3.5 0 0 1 0 6.5M21 20v-1.4a4 4 0 0 0-3-3.8"/>
+        </svg>
+        <p style="font-size:13px;font-weight:600;color:var(--navy);">No members found</p>
+        <p style="font-size:11.5px;color:var(--muted);margin-top:4px;">
+          No one is registered in this organization yet.
+        </p>
+      </div>
+    {% endif %}
+  </div>
+
+  <div style="height:12px;"></div>
+</main>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var searchInput = document.getElementById('memberSearch');
+  var rows        = Array.prototype.slice.call(document.querySelectorAll('.member-row'));
+  var emptyNote   = document.getElementById('emptyNote');
+  var counter     = document.getElementById('visibleCount');
+  var activeRole  = 'all';
+
+  function applyFilters() {
+    var q = (searchInput.value || '').toLowerCase().trim();
+    var visible = 0;
+
+    rows.forEach(function (row) {
+      var matchRole = (activeRole === 'all') || (row.dataset.role === activeRole);
+      var haystack = [
+        row.dataset.name,
+        row.dataset.id,
+        row.dataset.org,
+        row.dataset.role.toLowerCase(),
+      ].join(' ');
+      var matchText = !q || haystack.indexOf(q) > -1;
+
+      var show = matchRole && matchText;
+      row.style.display = show ? 'flex' : 'none';
+      if (show) visible++;
+    });
+
+    if (emptyNote) emptyNote.style.display = visible ? 'none' : 'block';
+    if (counter)   counter.textContent = visible;
+  }
+
+  if (searchInput) searchInput.addEventListener('input', applyFilters);
+
+  window.setChip = function (el) {
+    document.querySelectorAll('.filter-chip').forEach(function (c) {
+      c.classList.remove('active');
+    });
+    el.classList.add('active');
+    activeRole = el.dataset.filter;
+    applyFilters();
+  };
+})();
+</script>
+{% endblock %}
