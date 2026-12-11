@@ -24,13 +24,18 @@
 
 <main class="app-main">
 
-  <!-- Status filter pills -->
+  <!-- Status filter pills WITH COUNTS -->
   {% set current_status = request.args.get('status', '') %}
+  {% set sc = status_counts or {'all': 0, 'approved': 0, 'pending_ssg': 0, 'pending_sas': 0, 'rejected': 0} %}
   <div class="no-sb" style="display:flex;gap:6px;overflow-x:auto;margin-bottom:12px;padding-bottom:2px">
-    {% for key, label in [('', 'All'), ('APPROVED', 'Approved'),
-                          ('PENDING_SSG', 'Pending SSG'),
-                          ('PENDING_SAS', 'Pending SAS'),
-                          ('REJECTED', 'Rejected')] %}
+    {% set pills = [
+      ('',            'All',           sc.all),
+      ('APPROVED',    'Approved by SSG', sc.approved),
+      ('PENDING_SSG', 'Pending SSG',   sc.pending_ssg),
+      ('PENDING_SAS', 'Pending SAS',   sc.pending_sas),
+      ('REJECTED',    'Rejected',      sc.rejected),
+    ] %}
+    {% for key, label, count in pills %}
       {% if key %}
         {% set href = url_for('events.list_events', status=key) %}
       {% else %}
@@ -38,7 +43,9 @@
       {% endif %}
       <a href="{{ href }}"
          class="btn btn-xs {% if current_status == key %}btn-primary{% else %}btn-ghost{% endif %}"
-         style="flex:0 0 auto">{{ label }}</a>
+         style="flex:0 0 auto">
+        {{ label }} <span style="opacity:.65;margin-left:4px">· {{ count }}</span>
+      </a>
     {% endfor %}
   </div>
 
@@ -56,9 +63,7 @@
   {% else %}
 
     {% for ev in events %}
-      {% set status_class = 'approved' if ev.status == 'APPROVED'
-                            else ('pending' if ev.status.startswith('PENDING')
-                            else ('rejected' if ev.status == 'REJECTED' else 'draft')) %}
+      {% set status_class = ev.status_badge %}
       <div class="card card-pad" style="margin-bottom:10px">
 
         <!-- Clickable header → details -->
@@ -81,12 +86,7 @@
               {% endif %}
             </div>
             <span class="badge {{ status_class }}">
-              <span class="dot"></span>
-              {% if ev.status == 'PENDING_SSG' %}Pending SSG
-              {% elif ev.status == 'PENDING_SAS' %}Pending SAS
-              {% elif ev.status == 'APPROVED' %}Approved
-              {% elif ev.status == 'REJECTED' %}Rejected
-              {% else %}{{ ev.status.replace('_', ' ')|title }}{% endif %}
+              <span class="dot"></span>{{ ev.status_display }}
             </span>
           </div>
         </a>

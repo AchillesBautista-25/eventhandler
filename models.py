@@ -106,10 +106,28 @@ class Event(db.Model):
 
     @property
     def status_label(self) -> str:
+        """Legacy short label (kept for compatibility)."""
         return {
             "PENDING_SSG": "Pending SSG",
             "PENDING_SAS": "Pending SAS",
             "APPROVED": "Approved",
+            "REJECTED": "Rejected",
+        }.get(self.status, self.status.replace("_", " ").title())
+
+    @property
+    def status_display(self) -> str:
+        """
+        Human-readable status label used across templates.
+
+        - PENDING_SSG → "Pending SSG"     (waiting for SSG action)
+        - PENDING_SAS → "Pending SAS"     (SSG endorsed, waiting for SAS)
+        - APPROVED    → "Approved by SSG" (final state; SSG is the approver of record)
+        - REJECTED    → "Rejected"
+        """
+        return {
+            "PENDING_SSG": "Pending SSG",
+            "PENDING_SAS": "Pending SAS",
+            "APPROVED": "Approved by SSG",
             "REJECTED": "Rejected",
         }.get(self.status, self.status.replace("_", " ").title())
 

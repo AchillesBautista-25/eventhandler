@@ -24,7 +24,8 @@
 
 <main class="app-main">
 
-  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px">
+  <!-- Summary tiles with split Pending SSG / Pending SAS -->
+  <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:8px">
     <div class="card card-pad" style="padding:12px 8px;text-align:center">
       <p style="font-size:20px;font-weight:800;color:var(--navy);line-height:1.05">
         {{ proposals_total }}
@@ -33,18 +34,27 @@
                 letter-spacing:.06em;margin-top:5px">TOTAL</p>
     </div>
     <div class="card card-pad" style="padding:12px 8px;text-align:center">
-      <p style="font-size:20px;font-weight:800;color:var(--pend);line-height:1.05">
-        {{ proposals_pending }}
-      </p>
-      <p style="font-size:9px;font-weight:700;color:var(--muted);
-                letter-spacing:.06em;margin-top:5px">IN REVIEW</p>
-    </div>
-    <div class="card card-pad" style="padding:12px 8px;text-align:center">
       <p style="font-size:20px;font-weight:800;color:var(--ok);line-height:1.05">
         {{ proposals_approved }}
       </p>
       <p style="font-size:9px;font-weight:700;color:var(--muted);
-                letter-spacing:.06em;margin-top:5px">APPROVED</p>
+                letter-spacing:.06em;margin-top:5px">APPROVED BY SSG</p>
+    </div>
+  </div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px">
+    <div class="card card-pad" style="padding:12px 8px;text-align:center">
+      <p style="font-size:20px;font-weight:800;color:var(--pend);line-height:1.05">
+        {{ proposals_pending_ssg }}
+      </p>
+      <p style="font-size:9px;font-weight:700;color:var(--muted);
+                letter-spacing:.06em;margin-top:5px">PENDING SSG</p>
+    </div>
+    <div class="card card-pad" style="padding:12px 8px;text-align:center">
+      <p style="font-size:20px;font-weight:800;color:var(--pend);line-height:1.05">
+        {{ proposals_pending_sas }}
+      </p>
+      <p style="font-size:9px;font-weight:700;color:var(--muted);
+                letter-spacing:.06em;margin-top:5px">PENDING SAS</p>
     </div>
   </div>
 
@@ -74,12 +84,7 @@
           </p>
         </div>
         <span class="badge {{ ev.status_badge }}" style="flex:0 0 auto">
-          <span class="dot"></span>
-          {% if ev.status == 'PENDING_SSG' %}Pending SSG
-          {% elif ev.status == 'PENDING_SAS' %}Pending SAS
-          {% elif ev.status == 'APPROVED' %}Approved
-          {% elif ev.status == 'REJECTED' %}Rejected
-          {% else %}{{ ev.status.replace('_', ' ')|title }}{% endif %}
+          <span class="dot"></span>{{ ev.status_display }}
         </span>
       </div>
       <div class="divider"></div>

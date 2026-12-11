@@ -79,6 +79,30 @@
     margin-top: 5px;
     text-transform: uppercase;
   }
+  .export-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    height: 48px;
+    padding: 6px 8px;
+    border-radius: 11px;
+    border: 1px solid var(--line);
+    background: #fff;
+    color: var(--navy);
+    font-family: inherit;
+    font-size: 10.5px;
+    font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background .15s ease, border-color .15s ease;
+  }
+  .export-btn:hover { background: #F5F8FD; border-color: #C9D4E3; }
+  .export-btn:active { transform: scale(.97); }
+  .export-btn.danger { border-color: #F6C9C4; color: #B42318; }
+  .export-btn.danger:hover { background: #FDECEA; }
+  .export-btn svg { width: 15px; height: 15px; }
 </style>
 {% endblock %}
 
@@ -203,17 +227,31 @@
            style="padding-left:38px;height:42px;font-size:13px">
   </div>
 
-  <!-- Exports (CSV + XLSX) -->
+  <!-- Exports — attended summary (top row) -->
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px">
+    <a href="{{ url_for('events.export_attended_csv', eid=event.id) }}"
+       class="export-btn">
+      <i data-lucide="file-text"></i>
+      <span>Attended (CSV)</span>
+    </a>
+    <a href="{{ url_for('events.export_attended_xlsx', eid=event.id) }}"
+       class="export-btn">
+      <i data-lucide="file-spreadsheet"></i>
+      <span>Attended (XLSX)</span>
+    </a>
+  </div>
+
+  <!-- Exports — absent/sanction (bottom row) -->
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px">
     <a href="{{ url_for('events.export_absent_csv', eid=event.id, **({'day': selected_day.isoformat()} if selected_day else {})) }}"
-       class="btn btn-outline btn-sm" style="height:44px;flex-direction:column;gap:3px;padding:6px 8px">
-      <i data-lucide="file-text" style="width:15px;height:15px"></i>
-      <span style="font-size:10.5px;font-weight:700">Export CSV</span>
+       class="export-btn danger">
+      <i data-lucide="user-x"></i>
+      <span>Absent (CSV)</span>
     </a>
     <a href="{{ url_for('events.export_absent_xlsx', eid=event.id, **({'day': selected_day.isoformat()} if selected_day else {})) }}"
-       class="btn btn-outline btn-sm" style="height:44px;flex-direction:column;gap:3px;padding:6px 8px">
-      <i data-lucide="file-spreadsheet" style="width:15px;height:15px"></i>
-      <span style="font-size:10.5px;font-weight:700">Export Excel (.xlsx)</span>
+       class="export-btn danger">
+      <i data-lucide="user-x"></i>
+      <span>Absent (XLSX)</span>
     </a>
   </div>
 

@@ -12,6 +12,7 @@ from flask import (
 from flask_login import login_required, current_user
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
+from openpyxl.utils import get_column_letter
 from sqlalchemy import text, inspect
 from werkzeug.utils import secure_filename
 
@@ -37,13 +38,11 @@ def _ensure_schema():
     try:
         insp = inspect(db.engine)
 
-        # 1. events.end_date
         ev_cols = {c["name"] for c in insp.get_columns("events")}
         if "end_date" not in ev_cols:
             with db.engine.begin() as conn:
                 conn.execute(text("ALTER TABLE events ADD COLUMN end_date DATE"))
 
-        # 2. attendance_logs.attendance_date / sub_event_id
         att_cols = {c["name"] for c in insp.get_columns("attendance_logs")}
         if "attendance_date" not in att_cols:
             with db.engine.begin() as conn:
@@ -52,7 +51,6 @@ def _ensure_schema():
             with db.engine.begin() as conn:
                 conn.execute(text("ALTER TABLE attendance_logs ADD COLUMN sub_event_id INTEGER"))
 
-        # 3. Backfill attendance_date for existing rows
         with db.engine.begin() as conn:
             conn.execute(text("""
                 UPDATE attendance_logs
@@ -63,7 +61,6 @@ def _ensure_schema():
                 WHERE attendance_date IS NULL
             """))
 
-        # 4. Recreate table if old (event_id, student_id) unique constraint is still present
         with db.engine.begin() as conn:
             create_sql = conn.execute(text(
                 "SELECT sql FROM sqlite_master WHERE type='table' AND name='attendance_logs'"
@@ -196,6 +193,34 @@ def _count_ssg_buckets(events):
     return upcoming, ongoing, completed
 
 
+def _status_counts_for(q):
+    """
+    Build per-status counts dict for filter pills.
+
+    Returns a dict with keys: all, approved, pending_ssg, pending_sas, rejected
+    """
+    from sqlalchemy import func
+    rows = (
+        q.with_entities(Event.status, func.count(Event.id))
+        .group_by(Event.status)
+        .all()
+    )
+    counts = {"approved": 0, "pending_ssg": 0, "pending_sas": 0, "rejected": 0}
+    total = 0
+    for status, n in rows:
+        total += n
+        if status == "APPROVED":
+            counts["approved"] = n
+        elif status == "PENDING_SSG":
+            counts["pending_ssg"] = n
+        elif status == "PENDING_SAS":
+            counts["pending_sas"] = n
+        elif status == "REJECTED":
+            counts["rejected"] = n
+    counts["all"] = total
+    return counts
+
+
 def _target_population(ev):
     registrations = (
         EventRegistration.query
@@ -206,42 +231,105 @@ def _target_population(ev):
     if registrations:
         target_ids = {r.student_id for r in registrations}
         users = User.query.filter(User.id.in_(target_ids)).all()
-        label = "registered students"
-    else:
-        users = User.query.filter_by(role="STUDENT").all()
-        label = "all active students (no prior registration required)"
-    return users, label
+        return users, "registered students", True
+
+    users = User.query.filter_by(role="STUDENT").all()
+    return users, "all active students (no prior registration required)", False
 
 
 def _absent_students(ev, day=None):
-    """Students absent for a given day (or across all days if day=None)."""
     logs = list(ev.attendance_logs)
     if day is not None:
         logs = [l for l in logs if l.effective_date == day]
     attended_ids = {l.student_id for l in logs}
-    target_users, _label = _target_population(ev)
+    target_users, _label, _reg = _target_population(ev)
     absent = [u for u in target_users if u.id not in attended_ids]
     absent.sort(key=lambda u: (u.full_name or "").lower())
     return absent
 
 
 def _absent_records_for_export(ev):
-    """Yield (user, day, is_multiday) for CSV/XLSX exports — one row per (student, missed day)."""
-    target_users, _ = _target_population(ev)
-    days = ev.event_days or ([ev.event_date] if ev.event_date else [])
+    target_users, target_label, has_regs = _target_population(ev)
+
+    if not target_users:
+        return [{
+            "student_id": "—",
+            "full_name": f"No target population ({target_label})",
+            "email": "—",
+            "organization": "—",
+            "day": None,
+            "note": "No students match this event's target population.",
+        }]
+
+    days = ev.event_days or ([ev.event_date] if ev.event_date else [None])
+
     records = []
     for day in days:
         attended_ids = {
-            l.student_id for l in ev.attendance_logs if l.effective_date == day
+            l.student_id for l in ev.attendance_logs
+            if (day is None or l.effective_date == day)
         }
         for u in target_users:
             if u.id not in attended_ids:
-                records.append((u, day))
-    records.sort(key=lambda p: (
-        p[1] or date.min,
-        (p[0].full_name or "").lower(),
+                records.append({
+                    "student_id": u.school_id or "—",
+                    "full_name": u.full_name or "—",
+                    "email": u.email or "—",
+                    "organization": u.organization_name or "—",
+                    "day": day,
+                    "note": "ABSENT - SANCTION",
+                })
+
+    if not records:
+        return [{
+            "student_id": "—",
+            "full_name": f"All {len(target_users)} {target_label} attended",
+            "email": "—",
+            "organization": "—",
+            "day": None,
+            "note": "No absentees — every target student attended.",
+        }]
+
+    records.sort(key=lambda r: (
+        r["day"] or date.min,
+        (r["full_name"] or "").lower(),
     ))
     return records
+
+
+def _attended_records_for_export(ev):
+    logs = sorted(
+        ev.attendance_logs,
+        key=lambda l: (l.effective_date or date.min,
+                       l.time_in or datetime.min),
+    )
+    if not logs:
+        return [{
+            "student_id": "—",
+            "full_name": "No attendance records",
+            "email": "—",
+            "organization": "—",
+            "day": None,
+            "sub_event": None,
+            "time_in": None,
+            "status": "—",
+            "distance_m": None,
+        }]
+    out = []
+    for l in logs:
+        s = l.student
+        out.append({
+            "student_id": (s.school_id if s else "—") or "—",
+            "full_name": (s.full_name if s else "Unknown") or "Unknown",
+            "email": (s.email if s else "—") or "—",
+            "organization": (s.organization_name if s else "—") or "—",
+            "day": l.effective_date,
+            "sub_event": (l.sub_event.title if l.sub_event else None),
+            "time_in": l.time_in,
+            "status": l.status or "—",
+            "distance_m": l.distance_m,
+        })
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -285,12 +373,13 @@ def list_events():
         )
 
     if current_user.role == "CLUB":
-        q = Event.query.filter(
+        base_q = Event.query.filter(
             (Event.status == "APPROVED") | (Event.organizer_id == current_user.id)
         )
     else:
-        q = Event.query
+        base_q = Event.query
 
+    q = base_q
     if status_filter:
         q = q.filter_by(status=status_filter)
 
@@ -299,11 +388,15 @@ def list_events():
         Event.status == "APPROVED", Event.event_date >= today
     ).count()
 
+    # ---- Status counts for filter pills ----
+    status_counts = _status_counts_for(base_q)
+
     return render_template(
         "events.html",
         events=events,
         today=today,
         upcoming_count=upcoming_count,
+        status_counts=status_counts,
     )
 
 
@@ -321,16 +414,21 @@ def proposals_list():
         .all()
     )
     total = len(events)
-    pending = sum(1 for e in events if e.is_pending)
+    pending_ssg = sum(1 for e in events if e.status == "PENDING_SSG")
+    pending_sas = sum(1 for e in events if e.status == "PENDING_SAS")
     approved = sum(1 for e in events if e.status == "APPROVED")
+    rejected = sum(1 for e in events if e.status == "REJECTED")
 
     return render_template(
         "proposals.html",
         events=events,
         today=date.today(),
         proposals_total=total,
-        proposals_pending=pending,
+        proposals_pending=pending_ssg + pending_sas,
+        proposals_pending_ssg=pending_ssg,
+        proposals_pending_sas=pending_sas,
         proposals_approved=approved,
+        proposals_rejected=rejected,
     )
 
 
@@ -413,7 +511,6 @@ def create_event():
 
         initial_status = "APPROVED" if current_user.role == "SSG" else "PENDING_SSG"
 
-        # Main-venue geofence (posted from the Leaflet picker)
         def _f(name):
             v = (request.form.get(name) or "").strip()
             try:
@@ -450,7 +547,6 @@ def create_event():
         db.session.add(ev)
         db.session.flush()
 
-        # Sub-events JSON
         try:
             sub_events_data = json.loads(request.form.get("sub_events_json") or "[]")
         except (ValueError, TypeError):
@@ -557,11 +653,10 @@ def attendance(eid):
         flash("Only approved events accept attendance.", "warning")
         return redirect(url_for("events.list_events"))
 
-    target_users, target_label = _target_population(ev)
+    target_users, target_label, _ = _target_population(ev)
     total_target = len(target_users)
     days = ev.event_days or []
 
-    # Build per-day breakdown
     day_stats = []
     for day in days:
         day_logs = [l for l in ev.attendance_logs if l.effective_date == day]
@@ -581,7 +676,6 @@ def attendance(eid):
                      if total_target else 0.0),
         })
 
-    # Choose selected day (query param, else first day)
     selected_day_iso = request.args.get("day")
     selected_day = None
     if selected_day_iso:
@@ -612,7 +706,6 @@ def attendance(eid):
         absent_students = target_users
         rate_target = 0.0
 
-    # Overall unique attendees across all days
     attended_any = len({l.student_id for l in ev.attendance_logs})
 
     rate = round((present / total) * 100, 1) if total else 0.0
@@ -637,7 +730,6 @@ def attendance(eid):
         total_target=total_target,
         rate_target=rate_target,
         target_label=target_label,
-        # ---- multi-day ----
         day_stats=day_stats,
         selected_day=selected_day,
         is_multi_day=ev.is_multi_day,
@@ -647,8 +739,15 @@ def attendance(eid):
 
 
 # ---------------------------------------------------------------------------
-# Absent / sanction exports
+# Absent / sanction exports — CSV (utf-8-sig BOM) + XLSX (styled)
 # ---------------------------------------------------------------------------
+
+ABSENT_HEADERS = [
+    "Event", "Event Date", "Day", "Venue",
+    "Student ID", "Full Name", "Email",
+    "Organization", "Sanction Status",
+]
+
 
 @bp.route("/<int:eid>/attendance/absent.csv")
 @login_required
@@ -658,7 +757,6 @@ def export_absent_csv(eid):
     if ev.status != "APPROVED":
         abort(404)
 
-    # Optional ?day=YYYY-MM-DD filter
     day_filter_s = request.args.get("day")
     day_filter = None
     if day_filter_s:
@@ -668,35 +766,50 @@ def export_absent_csv(eid):
             pass
 
     if day_filter:
-        records = [(u, day_filter) for u in _absent_students(ev, day=day_filter)]
+        records = _absent_students(ev, day=day_filter)
+        rows = [{
+            "student_id": u.school_id or "—",
+            "full_name": u.full_name or "—",
+            "email": u.email or "—",
+            "organization": u.organization_name or "—",
+            "day": day_filter,
+            "note": "ABSENT - SANCTION",
+        } for u in records]
+        if not rows:
+            rows = [{
+                "student_id": "—",
+                "full_name": "No absentees for this day",
+                "email": "—",
+                "organization": "—",
+                "day": day_filter,
+                "note": "All target students attended on this day.",
+            }]
     else:
-        records = _absent_records_for_export(ev)
+        rows = _absent_records_for_export(ev)
 
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow([
-        "Event", "Event Date", "Day", "Venue",
-        "Student ID", "Full Name", "Email",
-        "Organization", "Sanction Status",
-    ])
-    for u, day in records:
+    w.writerow(ABSENT_HEADERS)
+    for r in rows:
         w.writerow([
             ev.title,
             ev.event_date.strftime("%Y-%m-%d") if ev.event_date else "",
-            day.strftime("%Y-%m-%d") if day else "",
+            r["day"].strftime("%Y-%m-%d") if r["day"] else "",
             ev.venue or "",
-            u.school_id,
-            u.full_name,
-            u.email,
-            u.organization_name or "",
-            "ABSENT - SANCTION",
+            r["student_id"],
+            r["full_name"],
+            r["email"],
+            r["organization"],
+            r["note"],
         ])
+    csv_text = buf.getvalue()
+    payload = b"\xef\xbb\xbf" + csv_text.encode("utf-8")
 
     suffix = f"_day{day_filter.strftime('%Y%m%d')}" if day_filter else ""
     filename = f"absent_sanction_{ev.id}{suffix}.csv"
     return Response(
-        buf.getvalue(),
-        mimetype="text/csv",
+        payload,
+        mimetype="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment;filename="{filename}"'},
     )
 
@@ -718,48 +831,214 @@ def export_absent_xlsx(eid):
             pass
 
     if day_filter:
-        records = [(u, day_filter) for u in _absent_students(ev, day=day_filter)]
+        records = _absent_students(ev, day=day_filter)
+        rows = [{
+            "student_id": u.school_id or "—",
+            "full_name": u.full_name or "—",
+            "email": u.email or "—",
+            "organization": u.organization_name or "—",
+            "day": day_filter,
+            "note": "ABSENT - SANCTION",
+        } for u in records]
+        if not rows:
+            rows = [{
+                "student_id": "—",
+                "full_name": "No absentees for this day",
+                "email": "—",
+                "organization": "—",
+                "day": day_filter,
+                "note": "All target students attended on this day.",
+            }]
     else:
-        records = _absent_records_for_export(ev)
+        rows = _absent_records_for_export(ev)
 
     wb = Workbook()
     ws = wb.active
     ws.title = "Absent Sanctions"
 
-    headers = [
-        "Event", "Event Date", "Day", "Venue",
-        "Student ID", "Full Name", "Email",
-        "Organization", "Sanction Status",
-    ]
-    ws.append(headers)
+    ws.append(ABSENT_HEADERS)
     for c in ws[1]:
         c.font = Font(bold=True, color="FFFFFF")
         c.fill = PatternFill("solid", fgColor="142B50")
 
-    for u, day in records:
+    for r in rows:
         ws.append([
             ev.title,
             ev.event_date.strftime("%Y-%m-%d") if ev.event_date else "",
-            day.strftime("%Y-%m-%d") if day else "",
+            r["day"].strftime("%Y-%m-%d") if r["day"] else "",
             ev.venue or "",
-            u.school_id,
-            u.full_name,
-            u.email,
-            u.organization_name or "",
-            "ABSENT - SANCTION",
+            r["student_id"],
+            r["full_name"],
+            r["email"],
+            r["organization"],
+            r["note"],
         ])
 
-    for i in range(1, len(headers) + 1):
-        ws.column_dimensions[chr(64 + i)].width = 22
+    for i, _ in enumerate(ABSENT_HEADERS, start=1):
+        col_letter = get_column_letter(i)
+        max_len = len(str(ABSENT_HEADERS[i - 1]))
+        for r in rows:
+            cell_val = ""
+            if i == 1:
+                cell_val = str(ev.title)
+            elif i == 2:
+                cell_val = ev.event_date.strftime("%Y-%m-%d") if ev.event_date else ""
+            elif i == 3:
+                cell_val = r["day"].strftime("%Y-%m-%d") if r["day"] else ""
+            elif i == 4:
+                cell_val = ev.venue or ""
+            elif i == 5:
+                cell_val = r["student_id"]
+            elif i == 6:
+                cell_val = r["full_name"]
+            elif i == 7:
+                cell_val = r["email"]
+            elif i == 8:
+                cell_val = r["organization"]
+            elif i == 9:
+                cell_val = r["note"]
+            max_len = max(max_len, len(str(cell_val)))
+        ws.column_dimensions[col_letter].width = min(50, max(12, max_len + 2))
 
-    buf = io.BytesIO()
-    wb.save(buf)
-    buf.seek(0)
+    output = io.BytesIO()
+    wb.save(output)
+    output.seek(0)
+
     suffix = f"_day{day_filter.strftime('%Y%m%d')}" if day_filter else ""
     return send_file(
-        buf,
+        output,
         as_attachment=True,
         download_name=f"absent_sanction_{ev.id}{suffix}.xlsx",
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Attendance summary exports — CSV (utf-8-sig BOM) + XLSX (styled)
+# ---------------------------------------------------------------------------
+
+ATTENDED_HEADERS = [
+    "Event", "Event Date", "Day", "Venue", "Sub-Event",
+    "Student ID", "Full Name", "Email", "Organization",
+    "Time In", "Status", "Distance (m)",
+]
+
+
+@bp.route("/<int:eid>/attendance/attended.csv")
+@login_required
+@role_required("CLUB", "SSG", "SAS")
+def export_attended_csv(eid):
+    ev = db.session.get(Event, eid) or abort(404)
+    if ev.status != "APPROVED":
+        abort(404)
+
+    rows = _attended_records_for_export(ev)
+
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(ATTENDED_HEADERS)
+    for r in rows:
+        w.writerow([
+            ev.title,
+            ev.event_date.strftime("%Y-%m-%d") if ev.event_date else "",
+            r["day"].strftime("%Y-%m-%d") if r["day"] else "",
+            ev.venue or "",
+            r["sub_event"] or "",
+            r["student_id"],
+            r["full_name"],
+            r["email"],
+            r["organization"],
+            r["time_in"].strftime("%Y-%m-%d %H:%M") if r["time_in"] else "",
+            r["status"],
+            r["distance_m"] if r["distance_m"] is not None else "",
+        ])
+
+    csv_text = buf.getvalue()
+    payload = b"\xef\xbb\xbf" + csv_text.encode("utf-8")
+
+    filename = f"attendance_summary_{ev.id}.csv"
+    return Response(
+        payload,
+        mimetype="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment;filename="{filename}"'},
+    )
+
+
+@bp.route("/<int:eid>/attendance/attended.xlsx")
+@login_required
+@role_required("CLUB", "SSG", "SAS")
+def export_attended_xlsx(eid):
+    ev = db.session.get(Event, eid) or abort(404)
+    if ev.status != "APPROVED":
+        abort(404)
+
+    rows = _attended_records_for_export(ev)
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Attendance Summary"
+
+    ws.append(ATTENDED_HEADERS)
+    for c in ws[1]:
+        c.font = Font(bold=True, color="FFFFFF")
+        c.fill = PatternFill("solid", fgColor="142B50")
+
+    for r in rows:
+        ws.append([
+            ev.title,
+            ev.event_date.strftime("%Y-%m-%d") if ev.event_date else "",
+            r["day"].strftime("%Y-%m-%d") if r["day"] else "",
+            ev.venue or "",
+            r["sub_event"] or "",
+            r["student_id"],
+            r["full_name"],
+            r["email"],
+            r["organization"],
+            r["time_in"].strftime("%Y-%m-%d %H:%M") if r["time_in"] else "",
+            r["status"],
+            r["distance_m"] if r["distance_m"] is not None else "",
+        ])
+
+    for i, _ in enumerate(ATTENDED_HEADERS, start=1):
+        col_letter = get_column_letter(i)
+        max_len = len(str(ATTENDED_HEADERS[i - 1]))
+        for r in rows:
+            cell_val = ""
+            if i == 1:
+                cell_val = str(ev.title)
+            elif i == 2:
+                cell_val = ev.event_date.strftime("%Y-%m-%d") if ev.event_date else ""
+            elif i == 3:
+                cell_val = r["day"].strftime("%Y-%m-%d") if r["day"] else ""
+            elif i == 4:
+                cell_val = ev.venue or ""
+            elif i == 5:
+                cell_val = r["sub_event"] or ""
+            elif i == 6:
+                cell_val = r["student_id"]
+            elif i == 7:
+                cell_val = r["full_name"]
+            elif i == 8:
+                cell_val = r["email"]
+            elif i == 9:
+                cell_val = r["organization"]
+            elif i == 10:
+                cell_val = r["time_in"].strftime("%Y-%m-%d %H:%M") if r["time_in"] else ""
+            elif i == 11:
+                cell_val = r["status"]
+            elif i == 12:
+                cell_val = r["distance_m"] if r["distance_m"] is not None else ""
+            max_len = max(max_len, len(str(cell_val)))
+        ws.column_dimensions[col_letter].width = min(50, max(12, max_len + 2))
+
+    output = io.BytesIO()
+    wb.save(output)
+    output.seek(0)
+
+    return send_file(
+        output,
+        as_attachment=True,
+        download_name=f"attendance_summary_{ev.id}.xlsx",
         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     )
 
